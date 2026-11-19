@@ -1,0 +1,93 @@
+from argparse import Namespace
+
+import pytest
+
+import oslayer.main as app_main
+from oslayer.core.config import AppConfig
+from oslayer.core.contracts import ActionMode, GenerationMetrics, InferenceResponse
+from oslayer.inference.ollama_client import ModelInfo
+
+
+class FakeClient:
+    def __init__(self, *args, **kwargs) -> None:
+        self.unloaded = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def list_models(self):
+        return (ModelInfo(name="small-model", parameter_size="3B", quantization_level="Q4"),)
+
+    async def unload_model(self, model):
+        self.unloaded = model
+
+    async def generate(self, **kwargs):
+        return InferenceResponse(
+            text="CLI answer",
+            model=kwargs["model"],
+            done_reason="stop",
+            metrics=GenerationMetrics(),
+        )
+
+
+def args(**overrides) -> Namespace:
+    values = {
+        "text": "Source",
+        "model": "small-model",
+        "action": ActionMode.SUMMARIZE.value,
+        "instruction": None,
+        "config": None,
+        "list_models": False,
+        "unload_model": None,
+        "log_level": "INFO",
+    }
+    values.update(overrides)
+    return Namespace(**values)
+
+
+@pytest.mark.asyncio
+async def test_cli_run_generates_and_prints_answer(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(app_main, "OllamaClient", FakeClient)
+
+    code = await app_main._run(args(), AppConfig())
+
+    assert code == 0
+    assert capsys.readouterr().out.strip() == "CLI answer"
+
+
+@pytest.mark.asyncio
+async def test_cli_lists_models(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(app_main, "OllamaClient", FakeClient)
+
+    code = await app_main._run(args(list_models=True, text=None), AppConfig())
+
+    assert code == 0
+    assert "small-model (3B / Q4)" in capsys.readouterr().out
+
+
+@pytest.mark.asyncio
+async def test_cli_requires_text_for_generation(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(app_main, "OllamaClient", FakeClient)
+
+    code = await app_main._run(args(text=None), AppConfig())
+
+    assert code == 2
+    assert "Provide text" in capsys.readouterr().err
+
+
+def test_main_reports_invalid_settings(tmp_path, capsys) -> None:
+    path = tmp_path / "settings.json"
+    path.write_text("not-json")
+
+    code = app_main.main(["--config", str(path), "--list-models"])
+
+    assert code == 2
+    assert "Settings error" in capsys.readouterr().err
+
+
+def test_parser_rejects_unknown_action() -> None:
+    with pytest.raises(SystemExit):
+        app_main.build_parser().parse_args(["--action", "unknown", "--text", "Source"])

@@ -1,0 +1,116 @@
+"""Source-mode CLI for validating the Stage 1 local inference path."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+
+from oslayer.core.config import AppConfig, ConfigError, ConfigStore
+from oslayer.core.contracts import ActionMode, TextRequest
+from oslayer.core.orchestrator import Orchestrator
+from oslayer.core.paths import PathConfigurationError, default_config_path
+from oslayer.inference.base import InferenceError
+from oslayer.inference.model_manager import ModelManager
+from oslayer.inference.ollama_client import OllamaClient
+from oslayer.utils.logging import configure_logging
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="oslayer",
+        description="Run the local OS-Layer AI Stage 1 text pipeline.",
+    )
+    parser.add_argument(
+        "--text",
+        help="Text to process. Clipboard input is added in a later slice.",
+    )
+    parser.add_argument("--model", help="Installed Ollama model name; overrides settings.")
+    parser.add_argument(
+        "--action",
+        choices=[mode.value for mode in ActionMode],
+        help="Text action; overrides settings.",
+    )
+    parser.add_argument("--instruction", help="Instruction required by custom mode.")
+    parser.add_argument("--config", type=Path, help="Optional settings JSON path.")
+    parser.add_argument("--list-models", action="store_true", help="List installed Ollama models.")
+    parser.add_argument(
+        "--unload-model",
+        metavar="MODEL",
+        help="Unload a model from Ollama memory.",
+    )
+    parser.add_argument(
+        "--log-level",
+        default="INFO",
+        choices=["DEBUG", "INFO", "WARNING", "ERROR"],
+    )
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    configure_logging(args.log_level)
+
+    try:
+        config_path = args.config or default_config_path()
+        config = ConfigStore(config_path).load()
+        return asyncio.run(_run(args, config))
+    except (ConfigError, PathConfigurationError) as exc:
+        print(f"Settings error: {exc}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        print("Request cancelled.", file=sys.stderr)
+        return 130
+
+
+async def _run(args: argparse.Namespace, config: AppConfig) -> int:
+    async with OllamaClient(config.ollama_base_url, config.request_timeout_seconds) as client:
+        manager = ModelManager(client)
+        try:
+            if args.list_models:
+                models = await manager.installed_models()
+                if not models:
+                    print("No Ollama models are installed.")
+                    return 0
+                for model in models:
+                    details = " / ".join(
+                        value for value in (model.parameter_size, model.quantization_level) if value
+                    )
+                    print(f"{model.name}{f' ({details})' if details else ''}")
+                return 0
+
+            if args.unload_model:
+                await manager.unload(args.unload_model)
+                print(f'Model "{args.unload_model}" was unloaded from memory.')
+                return 0
+
+            if args.text is None:
+                print("Provide text with --text, or use --list-models.", file=sys.stderr)
+                return 2
+
+            model = args.model or config.default_model
+            action = ActionMode(args.action) if args.action else config.default_action
+            orchestrator = Orchestrator(
+                client,
+                options=config.generation,
+                max_input_chars=config.max_input_chars,
+            )
+            result = await orchestrator.process(
+                TextRequest(
+                    source_text=args.text,
+                    action=action,
+                    model=model,
+                    custom_instruction=args.instruction,
+                )
+            )
+            if result.is_success:
+                print(result.response_text)
+                return 0
+            print(result.message, file=sys.stderr)
+            return 1
+        except InferenceError as exc:
+            print(str(exc), file=sys.stderr)
+            return 1

@@ -6,6 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "os-layer-ai"
 version = "0.1.0"
 description = "Private, local-first Windows text assistant."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
   "httpx>=0.28.1,<1",

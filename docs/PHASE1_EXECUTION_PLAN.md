@@ -374,6 +374,24 @@ verification.
 
 Do not start the floating UI until the backend flow works cleanly from the command line.
 
+### 11.1 Current Implementation Progress
+
+The first platform-neutral vertical slice is implemented and recorded in
+modular commits:
+
+- Complete: package scaffold, typed contracts, JSON config, paths, prompt
+  templates, direct Ollama client, model manager, single-request orchestrator,
+  background worker, metadata-only logging, source-mode CLI, and unit tests.
+- Verified on macOS/Python 3.12: 78 unit tests, Ruff lint/format, compileall,
+  dependency consistency, and CLI help.
+- Pending: real Ollama smoke test, clipboard/selection, dev platform adapter,
+  Win32 hotkey/mutex/paths, Tkinter/tray/Orb/settings, idle timer wiring,
+  Windows CI/build, and physical 8 GB acceptance.
+
+The first implementation slice is recorded as three modular commits covering
+the core scaffold, Ollama inference boundary, and local request pipeline. Full
+hashes and their decision mappings are maintained in `docs/DECISION_REGISTER.md`.
+
 ---
 
 ## 12. Pitfalls to Actively Cover

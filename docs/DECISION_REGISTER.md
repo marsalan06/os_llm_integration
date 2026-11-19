@@ -127,8 +127,8 @@ Why the decision was made.
 - **Canonical source:** `docs/MASTER_BLUEPRINT.md` — “Stage 1 First Principles”
 - **Related plan:** `docs/PHASE1_EXECUTION_PLAN.md` — “Locked Stage 1 First Principles”
 - **Affected areas:** All Stage 1 components, dependencies, UX, logging, testing, and acceptance
-- **Implementation status:** Pending
-- **Verification status:** Pending
+- **Implementation status:** Partial
+- **Verification status:** Partial
 
 ### Decision
 
@@ -151,11 +151,18 @@ agent actions, persistence, or broader automation.
 
 ### Implementation commits
 
-- `Pending`
+- `529b8fa4fe0e7a47b515a593ea657b48833a28f0` — package scaffold, typed
+  contracts, configuration, prompts, paths, and safe logging foundation.
+- `b96f1771ab83c86ca099d04f485f7b3e3c852a9e` — loopback-only Ollama
+  client and explicit model lifecycle boundary.
+- `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — single-request
+  orchestration, worker lifecycle, and source-mode CLI.
 
 ### Verification evidence
 
-- `Pending` — requires implementation plus interactive target-class Windows testing.
+- macOS/Python 3.12: 78 unit tests passed; Ruff lint/format, compileall,
+  dependency consistency, and CLI help passed.
+- Pending: clipboard/UI/Win32 behavior and interactive target-class Windows testing.
 
 ### Corrective, completion, or rollback commits
 
@@ -170,8 +177,8 @@ agent actions, persistence, or broader automation.
 - **Canonical source:** `docs/MASTER_BLUEPRINT.md` — “Stage 1 Runtime And Stack”
 - **Related plan:** `docs/PHASE1_EXECUTION_PLAN.md` — “Locked Tech Choices For Phase 1” and “Locked Folder Structure”
 - **Affected areas:** Package layout, runtime dependencies, Ollama boundary, Windows adapters, UI, configuration, build output
-- **Implementation status:** Pending
-- **Verification status:** Pending
+- **Implementation status:** Partial
+- **Verification status:** Partial
 
 ### Decision
 
@@ -194,11 +201,19 @@ replaceable boundaries, and supports the low-resource target.
 
 ### Implementation commits
 
-- `Pending`
+- `529b8fa4fe0e7a47b515a593ea657b48833a28f0` — Python package and the
+  framework-independent Stage 1 core.
+- `b96f1771ab83c86ca099d04f485f7b3e3c852a9e` — typed HTTP boundary for
+  Ollama generation and model load/unload operations.
+- `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — CLI entry point and
+  orchestration flow connecting core contracts to Ollama.
 
 ### Verification evidence
 
-- `Pending` — requires source-mode tests, Windows build, integration checks, and 8 GB acceptance.
+- macOS/Python 3.12: package install, 78 unit tests, Ruff lint/format,
+  compileall, dependency consistency, and CLI help passed.
+- Pending: real Ollama smoke test, UI/Win32 integration, Windows build, and
+  physical 8 GB acceptance.
 
 ### Corrective, completion, or rollback commits
 
@@ -213,8 +228,8 @@ replaceable boundaries, and supports the low-resource target.
 - **Canonical source:** `docs/MASTER_BLUEPRINT.md` — “Development Host And Windows Evidence”
 - **Related plan:** `docs/PHASE1_EXECUTION_PLAN.md` — “macOS Development And Windows Verification”
 - **Affected areas:** Platform adapters, development mode, CI/VM checks, packaging, manual acceptance
-- **Implementation status:** Pending
-- **Verification status:** Pending
+- **Implementation status:** Partial
+- **Verification status:** Partial
 
 ### Decision
 
@@ -237,11 +252,16 @@ evidence and must not be deferred until release.
 
 ### Implementation commits
 
-- `Pending`
+- `529b8fa4fe0e7a47b515a593ea657b48833a28f0` — macOS-compatible Python
+  package, configuration, core contracts, and unit-test foundation.
+- `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — source-mode local request
+  flow that remains independent of future Windows adapters.
 
 ### Verification evidence
 
-- `Pending` — no implementation, Windows build, or target-device evidence recorded.
+- macOS/Python 3.12: platform-neutral package, tests, and CLI checks passed.
+- Pending: dedicated `platform/dev` adapter, Windows CI/VM, interactive Windows,
+  PyInstaller build, and target-device evidence.
 
 ### Corrective, completion, or rollback commits
 

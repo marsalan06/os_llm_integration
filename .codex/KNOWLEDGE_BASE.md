@@ -1,7 +1,7 @@
 # OS-Layer AI Knowledge Base
 
 **Updated:** 19 November 2026  
-**Project state:** Pre-implementation  
+**Project state:** Stage 1 implementation in progress
 **Active milestone:** Stage 1 / Phase 1 MVP
 
 This is the compact, project-local context for agents and contributors. It is
@@ -16,8 +16,9 @@ does not replace that ledger.
 
 OS-Layer AI is an offline-first Windows super-user assistant for modest
 consumer hardware. It lives in the system tray, is invoked by a global hotkey,
-captures copied clipboard text (with selection as best effort), sends it to a local quantized language
-model, and displays a concise answer in a small Orb-adjacent response panel.
+captures copied clipboard text (with selection as best effort), sends it to a
+local quantized language model, and displays a concise answer in a small
+Orb-adjacent response panel.
 Its identity is a quiet Windows utility—not a full chat client and not
 primarily a coding agent.
 
@@ -36,10 +37,31 @@ primarily a coding agent.
 ## Active Phase Contract
 
 The governing decision is `S1-FP-001`, locked by the project owner on
-19 November 2026. Implementation and real-device verification are pending.
+19 November 2026. Its platform-neutral core is partially implemented; Windows
+and real-device verification remain pending.
 The runtime/packaging decision is `S1-STACK-001`, and the macOS-development /
 Windows-verification decision is `S1-DEV-001`; both were approved on the same
-date and remain pending implementation and verification.
+date and are partially implemented with verification limited to macOS unit,
+lint, package, compile, and CLI checks.
+
+## Current Implementation
+
+The first vertical slice now includes:
+
+- Python package metadata and an isolated Python 3.12 development environment.
+- Typed request/result/state/error and generation contracts.
+- Validated, atomically saved JSON configuration with loopback-only Ollama URL.
+- Deterministic prompt templates that delimit untrusted source text.
+- Direct async Ollama HTTP generation, model listing, and unload operations.
+- Single-request orchestration with human-readable typed failures.
+- One background asyncio worker with busy rejection and clean lifecycle.
+- Metadata-only logging that rejects content-bearing fields.
+- Source-mode CLI for generation, model listing, and model unload.
+- 78 unit tests covering every touched functional module.
+
+Not yet implemented: clipboard and selection adapters, `platform/dev`, Win32
+hotkey/mutex/paths, Tkinter UI, tray/Orb/settings, idle timer wiring, Windows
+build/CI, and target-device acceptance.
 
 ### Required
 

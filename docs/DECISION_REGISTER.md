@@ -1,6 +1,6 @@
 # OS-Layer AI Decision Register
 
-**Updated:** 19 November 2026
+**Updated:** 6 December 2026
 **Purpose:** Canonical ledger for approved project decisions, their lifecycle,
 verification state, and associated implementation commits.
 
@@ -157,12 +157,16 @@ agent actions, persistence, or broader automation.
   client and explicit model lifecycle boundary.
 - `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — single-request
   orchestration, worker lifecycle, and source-mode CLI.
+- `0a4bfcc00dad469c3a0ffed201af4dea90c33d14` — explicit clipboard input for
+  the source-mode CLI, with empty and unavailable clipboard handling.
 
 ### Verification evidence
 
 - macOS/Python 3.12: 78 unit tests passed; Ruff lint/format, compileall,
   dependency consistency, and CLI help passed.
-- Pending: clipboard/UI/Win32 behavior and interactive target-class Windows testing.
+- Clipboard slice: 82 unit tests and Ruff lint/format passed. The project owner
+  confirmed a live clipboard-to-summary run on macOS.
+- Pending: desktop clipboard/UI/Win32 behavior and interactive target-class Windows testing.
 
 ### Corrective, completion, or rollback commits
 
@@ -207,13 +211,16 @@ replaceable boundaries, and supports the low-resource target.
   Ollama generation and model load/unload operations.
 - `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — CLI entry point and
   orchestration flow connecting core contracts to Ollama.
+- `0a4bfcc00dad469c3a0ffed201af4dea90c33d14` — wired the approved `pyperclip`
+  dependency into the source-mode CLI.
 
 ### Verification evidence
 
 - macOS/Python 3.12: package install, 78 unit tests, Ruff lint/format,
   compileall, dependency consistency, and CLI help passed.
-- Pending: real Ollama smoke test, UI/Win32 integration, Windows build, and
-  physical 8 GB acceptance.
+- Live macOS CLI generation passed with local Ollama and `qwen2.5:1.5b`.
+  The suite reached 82 unit tests, including clipboard coverage.
+- Pending: UI/Win32 integration, Windows build, and physical 8 GB acceptance.
 
 ### Corrective, completion, or rollback commits
 

@@ -386,6 +386,10 @@ modular commits:
 - Verified on macOS: 82 unit tests and Ruff lint/format. A live
   `qwen2.5:1.5b` CLI summary passed, and the project owner confirmed the
   live clipboard-to-summary flow.
+- TODO (model quality): Keep `qwen2.5:1.5b` for smoke tests. Its output quality
+  is below expectations. Before finalizing the recommended model, compare
+  alternatives on representative Phase 1 tasks and check latency and RAM on
+  the target 8 GB Windows machine.
 - Pending: desktop clipboard/selection integration, dev platform adapter,
   Win32 hotkey/mutex/paths, Tkinter/tray/Orb/settings, idle timer wiring,
   Windows CI/build, and physical 8 GB acceptance.

@@ -1,9 +1,8 @@
 # OS-Layer AI
 
 OS-Layer AI is a private, local-first Windows text assistant. Stage 1 is under
-active development and currently exposes only the platform-neutral CLI path;
-the tray, Orb, clipboard, and Windows hotkey adapters are later implementation
-slices.
+active development. The CLI accepts typed or copied text. The desktop tray,
+Orb, and Windows hotkey are upcoming implementation slices.
 
 ## Development
 
@@ -21,6 +20,15 @@ With Ollama running locally and a model installed:
 ```bash
 .venv/bin/python -m oslayer --model <MODEL> --action summarize --text "Text to summarize"
 ```
+
+To summarize copied text, copy a sentence and run:
+
+```bash
+.venv/bin/python -m oslayer --model <MODEL> --action summarize --clipboard
+```
+
+Use one input flag per request. See the [Ollama commands guide](docs/Ollama_Commands.md)
+for local setup.
 
 The application calls only the configured loopback Ollama endpoint. It does
 not log or persist source text, prompts, or generated answers.

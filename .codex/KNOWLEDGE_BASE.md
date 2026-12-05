@@ -1,6 +1,7 @@
 # OS-Layer AI Knowledge Base
 
-**Updated:** 19 November 2026  
+**Updated:** 6 December 2026
+
 **Project state:** Stage 1 implementation in progress
 **Active milestone:** Stage 1 / Phase 1 MVP
 
@@ -41,8 +42,8 @@ The governing decision is `S1-FP-001`, locked by the project owner on
 and real-device verification remain pending.
 The runtime/packaging decision is `S1-STACK-001`, and the macOS-development /
 Windows-verification decision is `S1-DEV-001`; both were approved on the same
-date and are partially implemented with verification limited to macOS unit,
-lint, package, compile, and CLI checks.
+date and are partially implemented. macOS verification includes unit, lint,
+package, compile, and CLI checks, plus a live local Ollama generation smoke test.
 
 ## Current Implementation
 
@@ -56,12 +57,46 @@ The first vertical slice now includes:
 - Single-request orchestration with human-readable typed failures.
 - One background asyncio worker with busy rejection and clean lifecycle.
 - Metadata-only logging that rejects content-bearing fields.
-- Source-mode CLI for generation, model listing, and model unload.
-- 78 unit tests covering every touched functional module.
+- Source-mode CLI for generation from `--text` or copied text via `--clipboard`,
+  model listing, and model unload.
+- 82 unit tests, including Unicode clipboard input and empty/unavailable clipboard handling.
 
-Not yet implemented: clipboard and selection adapters, `platform/dev`, Win32
+Not yet implemented: desktop clipboard/selection adapters, `platform/dev`, Win32
 hotkey/mutex/paths, Tkinter UI, tray/Orb/settings, idle timer wiring, Windows
 build/CI, and target-device acceptance.
+
+### Current Source Layout
+
+```text
+src/oslayer/                 : Application package
+├── __init__.py              : Package initializer
+├── __main__.py              : Entry point for python -m oslayer
+├── main.py                  : Reads CLI or clipboard text and prints the result
+├── core/                    : Platform-neutral application logic
+│   ├── contracts.py         : Request, result, state, and error types
+│   ├── config.py            : JSON settings validation and persistence
+│   ├── paths.py             : Resolves settings and app-data paths
+│   ├── prompts.py           : Builds instructions for the chosen text action
+│   ├── orchestrator.py      : Validates requests and coordinates generation
+│   └── worker.py            : Background worker for single-request execution
+├── inference/               : Model backend boundary
+│   ├── base.py              : Inference interface and errors
+│   ├── ollama_client.py     : Local Ollama HTTP client
+│   └── model_manager.py     : Model listing, loading, and unloading
+└── utils/logging.py         : Metadata-only diagnostics
+tests/                       : Automated tests
+docs/                        : Project plans, decisions, and Ollama commands
+pyproject.toml               : Package metadata and dependencies
+```
+
+For a CLI text request, `__main__.py` calls `main.py`, which passes the request
+to the orchestrator. The orchestrator uses `prompts.py` to build the prompt
+and `ollama_client.py` to call the local model. The CLI prints the result.
+
+On 6 December 2026, the macOS CLI successfully ran `--action summarize` with
+`qwen2.5:1.5b` against `127.0.0.1:11434`. Ollama returned HTTP 200 and the CLI
+printed the generated response. The project owner also confirmed a live
+clipboard-to-summary run on macOS. Windows verification is still pending.
 
 ### Required
 

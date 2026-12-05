@@ -381,16 +381,17 @@ modular commits:
 
 - Complete: package scaffold, typed contracts, JSON config, paths, prompt
   templates, direct Ollama client, model manager, single-request orchestrator,
-  background worker, metadata-only logging, source-mode CLI, and unit tests.
-- Verified on macOS/Python 3.12: 78 unit tests, Ruff lint/format, compileall,
-  dependency consistency, and CLI help.
-- Pending: real Ollama smoke test, clipboard/selection, dev platform adapter,
+  background worker, metadata-only logging, and source-mode CLI with
+  `--text` and `--clipboard` input.
+- Verified on macOS: 82 unit tests and Ruff lint/format. A live
+  `qwen2.5:1.5b` CLI summary passed, and the project owner confirmed the
+  live clipboard-to-summary flow.
+- Pending: desktop clipboard/selection integration, dev platform adapter,
   Win32 hotkey/mutex/paths, Tkinter/tray/Orb/settings, idle timer wiring,
   Windows CI/build, and physical 8 GB acceptance.
 
-The first implementation slice is recorded as three modular commits covering
-the core scaffold, Ollama inference boundary, and local request pipeline. Full
-hashes and their decision mappings are maintained in `docs/DECISION_REGISTER.md`.
+Full implementation commit hashes and decision mappings are maintained in
+`docs/DECISION_REGISTER.md`.
 
 ---
 

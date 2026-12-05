@@ -8,6 +8,8 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
+import pyperclip
+
 from oslayer.core.config import AppConfig, ConfigError, ConfigStore
 from oslayer.core.contracts import ActionMode, TextRequest
 from oslayer.core.orchestrator import Orchestrator
@@ -23,9 +25,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="oslayer",
         description="Run the local OS-Layer AI Stage 1 text pipeline.",
     )
-    parser.add_argument(
-        "--text",
-        help="Text to process. Clipboard input is added in a later slice.",
+    input_source = parser.add_mutually_exclusive_group()
+    input_source.add_argument("--text", help="Text to process.")
+    input_source.add_argument(
+        "--clipboard",
+        action="store_true",
+        help="Read copied text from the clipboard.",
     )
     parser.add_argument("--model", help="Installed Ollama model name; overrides settings.")
     parser.add_argument(
@@ -87,8 +92,19 @@ async def _run(args: argparse.Namespace, config: AppConfig) -> int:
                 print(f'Model "{args.unload_model}" was unloaded from memory.')
                 return 0
 
-            if args.text is None:
-                print("Provide text with --text, or use --list-models.", file=sys.stderr)
+            source_text = args.text
+            if args.clipboard:
+                try:
+                    source_text = pyperclip.paste()
+                except (pyperclip.PyperclipException, OSError):
+                    print("Could not read the clipboard. Use --text instead.", file=sys.stderr)
+                    return 2
+                if not source_text.strip():
+                    print("Clipboard is empty. Copy some text and try again.", file=sys.stderr)
+                    return 2
+
+            if source_text is None:
+                print("Provide text with --text or --clipboard.", file=sys.stderr)
                 return 2
 
             model = args.model or config.default_model
@@ -100,7 +116,7 @@ async def _run(args: argparse.Namespace, config: AppConfig) -> int:
             )
             result = await orchestrator.process(
                 TextRequest(
-                    source_text=args.text,
+                    source_text=source_text,
                     action=action,
                     model=model,
                     custom_instruction=args.instruction,

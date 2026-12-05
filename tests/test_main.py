@@ -36,6 +36,7 @@ class FakeClient:
 def args(**overrides) -> Namespace:
     values = {
         "text": "Source",
+        "clipboard": False,
         "model": "small-model",
         "action": ActionMode.SUMMARIZE.value,
         "instruction": None,
@@ -56,6 +57,50 @@ async def test_cli_run_generates_and_prints_answer(monkeypatch, capsys) -> None:
 
     assert code == 0
     assert capsys.readouterr().out.strip() == "CLI answer"
+
+
+def test_cli_uses_copied_unicode_text(monkeypatch, capsys) -> None:
+    copied = "یہ ایک رپورٹ ہے"
+
+    class ClipboardClient(FakeClient):
+        async def generate(self, **kwargs):
+            assert copied in kwargs["prompt"]
+            return await super().generate(**kwargs)
+
+    monkeypatch.setattr(app_main, "OllamaClient", ClipboardClient)
+    monkeypatch.setattr(app_main.pyperclip, "paste", lambda: copied)
+
+    code = app_main.main(["--clipboard", "--model", "small-model", "--action", "summarize"])
+
+    assert code == 0
+    assert capsys.readouterr().out.strip() == "CLI answer"
+
+
+@pytest.mark.parametrize("clipboard_error", [False, True])
+def test_cli_rejects_unavailable_clipboard_text(monkeypatch, capsys, clipboard_error) -> None:
+    def paste() -> str:
+        if clipboard_error:
+            raise app_main.pyperclip.PyperclipException("Clipboard unavailable")
+        return "  \n"
+
+    class NoGenerationClient(FakeClient):
+        async def generate(self, **kwargs):
+            pytest.fail("Ollama should not be called without valid clipboard text")
+
+    monkeypatch.setattr(app_main, "OllamaClient", NoGenerationClient)
+    monkeypatch.setattr(app_main.pyperclip, "paste", paste)
+
+    assert app_main.main(["--clipboard", "--model", "small-model"]) == 2
+    expected = "Could not read the clipboard" if clipboard_error else "Clipboard is empty"
+    assert expected in capsys.readouterr().err
+
+
+def test_parser_rejects_both_input_sources(capsys) -> None:
+    with pytest.raises(SystemExit) as exc:
+        app_main.build_parser().parse_args(["--text", "Source", "--clipboard"])
+
+    assert exc.value.code == 2
+    assert "--clipboard" in capsys.readouterr().err
 
 
 @pytest.mark.asyncio

@@ -1,3 +1,4 @@
+import sys
 from argparse import Namespace
 
 import pytest
@@ -6,6 +7,7 @@ import oslayer.main as app_main
 from oslayer.core.config import AppConfig
 from oslayer.core.contracts import ActionMode, GenerationMetrics, InferenceResponse
 from oslayer.inference.ollama_client import ModelInfo
+from oslayer.ui import tray
 
 
 class FakeClient:
@@ -51,6 +53,7 @@ def args(**overrides) -> Namespace:
 
 @pytest.mark.asyncio
 async def test_cli_run_generates_and_prints_answer(monkeypatch, capsys) -> None:
+    monkeypatch.setitem(sys.modules, "pystray", None)
     monkeypatch.setattr(app_main, "OllamaClient", FakeClient)
 
     code = await app_main._run(args(), AppConfig())
@@ -136,3 +139,50 @@ def test_main_reports_invalid_settings(tmp_path, capsys) -> None:
 def test_parser_rejects_unknown_action() -> None:
     with pytest.raises(SystemExit):
         app_main.build_parser().parse_args(["--action", "unknown", "--text", "Source"])
+
+
+@pytest.mark.parametrize(
+    ("failure", "code", "output"),
+    [
+        (None, 0, "OS-Layer AI tray closed."),
+        (tray.TrayError("Desktop unavailable."), 1, "Tray error: Desktop unavailable."),
+        (KeyboardInterrupt(), 130, "Tray interrupted."),
+    ],
+)
+def test_tray_entrypoint_skips_cli_dependencies(monkeypatch, capsys, failure, code, output):
+    def run_tray():
+        if failure is not None:
+            raise failure
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Tray mode should skip settings, clipboard, and the Ollama client")
+
+    monkeypatch.setattr(tray, "run_tray", run_tray)
+    monkeypatch.setattr(app_main, "ConfigStore", unexpected)
+    monkeypatch.setattr(app_main, "OllamaClient", unexpected)
+    monkeypatch.setattr(app_main.pyperclip, "paste", unexpected)
+
+    assert app_main.main(["--tray", "--log-level", "DEBUG"]) == code
+    captured = capsys.readouterr()
+    assert (captured.err if code else captured.out).strip() == output
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        ["--clipboard"],
+        ["--text", "Sample"],
+        ["--list-models"],
+        ["--unload-model", "example"],
+        ["--model", "example"],
+        ["--action", "summarize"],
+        ["--instruction", "Be brief"],
+        ["--config", "settings.json"],
+    ],
+)
+def test_tray_entrypoint_rejects_cli_flags(flags, capsys):
+    with pytest.raises(SystemExit) as exc:
+        app_main.main(["--tray", *flags])
+
+    assert exc.value.code == 2
+    assert "--tray" in capsys.readouterr().err

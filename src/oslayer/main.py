@@ -1,4 +1,4 @@
-"""Source-mode CLI for validating the Stage 1 local inference path."""
+"""Source-mode entry point for the CLI and standalone system tray."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from oslayer.utils.logging import configure_logging
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="oslayer",
-        description="Run the local OS-Layer AI Stage 1 text pipeline.",
+        description="Run the OS-Layer AI text pipeline or launch the system tray.",
     )
     input_source = parser.add_mutually_exclusive_group()
     input_source.add_argument("--text", help="Text to process.")
@@ -31,6 +31,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--clipboard",
         action="store_true",
         help="Read copied text from the clipboard.",
+    )
+    input_source.add_argument(
+        "--tray",
+        action="store_true",
+        help="Run OS-Layer AI in the system tray until you choose Quit.",
     )
     parser.add_argument("--model", help="Installed Ollama model name; overrides settings.")
     parser.add_argument(
@@ -57,9 +62,29 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.tray and (
+        args.list_models
+        or any(
+            value is not None
+            for value in (args.model, args.action, args.instruction, args.config, args.unload_model)
+        )
+    ):
+        parser.error("--tray only accepts --log-level alongside it.")
     configure_logging(args.log_level)
 
     try:
+        if args.tray:
+            # Keep desktop imports and event loops out of CLI-only runs.
+            from oslayer.ui.tray import TrayError, run_tray
+
+            try:
+                run_tray()
+            except TrayError as exc:
+                print(f"Tray error: {exc}", file=sys.stderr)
+                return 1
+            print("OS-Layer AI tray closed.")
+            return 0
+
         config_path = args.config or default_config_path()
         config = ConfigStore(config_path).load()
         return asyncio.run(_run(args, config))
@@ -67,7 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"Settings error: {exc}", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
-        print("Request cancelled.", file=sys.stderr)
+        print("Tray interrupted." if args.tray else "Request cancelled.", file=sys.stderr)
         return 130
 
 

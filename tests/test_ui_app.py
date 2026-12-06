@@ -108,10 +108,18 @@ def test_render_fault_keeps_draining_and_quit_discards_late_events(caplog, notic
 
 
 @pytest.mark.parametrize(
-    ("invalid", "development"),
-    [(None, False), (b"{bad", False), (b'{"idle_unload_seconds":-1}', False), (None, True)],
+    ("invalid", "development", "shortcut_conflict"),
+    [
+        (None, False, False),
+        (b"{bad", False, False),
+        (b'{"idle_unload_seconds":-1}', False, False),
+        (None, True, False),
+        (None, False, True),
+    ],
 )
-def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, development):
+def test_desktop_controls_and_settings_save(
+    monkeypatch, tmp_path, invalid, development, shortcut_conflict
+):
     calls = []
     config = AppConfig(default_model="local")
     scheduled = []
@@ -121,6 +129,7 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
     class Root:
         def __init__(self):
             self.mode = "normal"
+            captured["root"] = self
             calls.append("root-created")
 
         def state(self):
@@ -190,6 +199,8 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
             triggers.append(self)
 
         def start(self, callback):
+            if shortcut_conflict and self.chord == config.hotkey:
+                raise DesktopPlatformError("That shortcut is in use. Choose another in Settings.")
             self.callback = callback
 
         def stop(self):
@@ -202,6 +213,8 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
 
         def start(self):
             self.post(DesktopEvent("state", "Ready", AppState.IDLE))
+            if shortcut_conflict:
+                self.post(DesktopEvent("model", "Model loaded"))
 
         def activate(self, instruction):
             self.post(DesktopEvent("state", "Thinking…", AppState.THINKING))
@@ -221,7 +234,10 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
         raise ConfigError("Settings were not saved.")
 
     path = tmp_path / "settings.json"
-    if invalid is None:
+    if shortcut_conflict:
+        store = ConfigStore(path)
+        store.save(config)
+    elif invalid is None:
         store = SimpleNamespace(load_desktop=lambda: (config, None), save=fail)
     else:
         path.write_bytes(invalid)
@@ -257,12 +273,15 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
     def exercise_loop():
         scheduled.pop(0)()
         assert "window-shown" not in calls
+        if shortcut_conflict:
+            assert "That shortcut is in use. Choose another in Settings." in calls
+            assert calls[-1] == "Shortcut unavailable. Open Control."
+        captured["tray"].post("show")
+        scheduled.pop(0)()
+        assert calls.count("window-shown") == calls.count("window-raised") == 1
+        assert "settings-shown" not in calls
         if development:
-            captured["tray"].post("show")
-            scheduled.pop(0)()
-            assert calls.count("window-shown") == 1
             assert "app-activated" in calls
-            assert "settings-shown" not in calls
             captured["Settings"]()
             assert "settings-shown" in calls
             captured["WM_DELETE_WINDOW"]()
@@ -273,15 +292,28 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
             captured["tray"].post("quit")
             scheduled.pop(0)()
             return
-        captured["tray"].post("settings")
-        captured["tray"].post("settings")
+        captured["tray"].post("show")
         scheduled.pop(0)()
+        assert calls.count("window-shown") == 1
+        assert calls.count("window-raised") == 2
+        captured["root"].mode = "iconic"
+        captured["tray"].post("show")
+        scheduled.pop(0)()
+        assert calls.count("window-shown") == 2
+        assert calls.count("window-raised") == 3
+        captured["Settings"]()
+        captured["Settings"]()
         assert calls.count("settings-shown") == calls.count("list-models") == 1
         captured["refresh"]()
         assert calls.count("checking-models") == calls.count("list-models") == 2
         assert captured["settings_parent"] is captured["response_parent"]
         candidate = replace(config, hotkey="ctrl+f9")
-        if invalid is None:
+        if shortcut_conflict:
+            captured["save"](candidate, "")
+            assert calls[-1] == "Model loaded"
+            assert store.load() == candidate
+            triggers[-1].callback()
+        elif invalid is None:
             with pytest.raises(ConfigError, match="not saved"):
                 captured["save"](candidate, "")
             assert ("stop", "ctrl+f9") in calls
@@ -302,7 +334,7 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
         captured["Response"]()
         assert "settings-hidden" in calls
         assert "panel-shown" in calls
-        assert calls.count("window-shown") == 1
+        assert calls.count("window-shown") == 2
         captured["close_result"]()
         assert calls.count("window-hidden") == 2
         captured["tray"].post("quit")
@@ -345,4 +377,5 @@ def test_desktop_controls_and_settings_save(monkeypatch, tmp_path, invalid, deve
     assert calls.count("tray-stop") == calls.count("session-stop") == 1
     if not development:
         assert "Already processing" in calls
-        assert ("stop", config.hotkey) in calls
+        stopped_hotkey = "ctrl+f9" if shortcut_conflict else config.hotkey
+        assert ("stop", stopped_hotkey) in calls

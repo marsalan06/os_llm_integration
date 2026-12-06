@@ -24,7 +24,7 @@ _LOG = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True)
 class DesktopEvent:
-    kind: Literal["state", "busy", "model", "models", "show", "settings", "quit", "fatal"]
+    kind: Literal["state", "busy", "model", "models", "show", "quit", "fatal"]
     message: str = ""
     state: AppState | None = None
     answer: str | None = None

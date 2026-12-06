@@ -259,8 +259,7 @@ class WindowsDesktopTray:
                 icon=_make_icon(),
                 title="OS-Layer AI - Ready",
                 menu=Menu(
-                    MenuItem("Show", lambda: self._publish("show")),
-                    MenuItem("Settings", lambda: self._publish("settings")),
+                    MenuItem("Control", lambda: self._publish("show")),
                     MenuItem("Quit", lambda: self._publish("quit")),
                 ),
             )

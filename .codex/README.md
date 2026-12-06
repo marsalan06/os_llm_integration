@@ -135,7 +135,7 @@ adapter supports development and does not make macOS a Stage 1 product target.
 - `inference/model_manager.py`: model discovery, status, load/unload lifecycle,
   and missing-model handling.
 - `ui/app.py`: the single Tk root and main-thread UI scheduling.
-- `ui/tray.py`: tray status and Show/Settings/Quit actions.
+- `ui/tray.py`: tray status and Control/Quit actions. Settings is in the app window.
 - `ui/orb.py`: ready/thinking/error state indication.
 - `ui/response_panel.py`: compact response display with Copy and Close actions,
   without aggressive focus stealing.

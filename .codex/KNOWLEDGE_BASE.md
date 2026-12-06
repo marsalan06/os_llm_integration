@@ -64,8 +64,10 @@ The CLI, standalone tray, and desktop implementation include:
   interaction and icon visibility is set on the main thread.
 - Windows `--desktop` mode with native hotkey and single-instance adapters,
   a one-shot clipboard pipeline, Tk feedback and settings, and idle model
-  handling. macOS `--dev` starts hidden in the menu bar. **Control** opens the
-  same Tk window with an explicit development trigger.
+  handling. macOS `--dev` is the reference for the shared tray interaction.
+  Both desktop modes start hidden and use **Control** to open the same Tk
+  window and **Quit** to exit. **Settings** lives in that window. Windows
+  reports startup shortcut conflicts in the tray and Control window.
 - Review fixes covered by unit tests: local-only GGUF eligibility and routing,
   per-event UI error isolation, uncertain model status after failed unload,
   and desktop settings fallback with backup on explicit Save.
@@ -123,7 +125,7 @@ automatic activation path. Interactive Windows tray verification is pending.
 - Built-in Summarize, Rewrite, Explain, and Fix Grammar modes plus a short
   custom instruction.
 - Compact, non-intrusive response UI with Copy and Close.
-- System tray menu with Show/Status, Settings as needed, and Quit.
+- System tray with a status tooltip and a Control/Quit menu.
 - Model selection and clear loaded/unloaded/error status.
 - Configurable startup loading and idle unloading.
 - Graceful errors for empty input, missing model, stopped Ollama, timeouts,

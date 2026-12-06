@@ -21,7 +21,7 @@ Deliver a **reliable, lightweight, hotkey-driven text helper** that lives in the
   enhancement where Windows and the foreground application permit it
 - Send that text + a simple system prompt to a local model (via Ollama preferred)
 - Show response in a compact floating panel / near a small Orb
-- System tray icon with basic menu (Show Orb, Status, Quit)
+- System tray icon with a status tooltip and a Control/Quit menu
 - Model status awareness (loaded / unloaded / error)
 - Ability to choose / switch between a small set of local models
 - Basic settings: hotkey, default model, response style (summarize / rewrite / explain / custom)
@@ -304,7 +304,11 @@ errors. No error path falls back to a remote service.
 - **Layout:** keep the content centered at a bounded width on larger windows.
   Use one Tk/TTK theme across both views, visible navigation and inline
   feedback. Settings can refresh installed models without restarting the app.
-- **Tray:** `pystray` icon, tooltip with status, menu (Show, Settings, Quit)
+- **Tray:** status tooltip and Control/Quit menu. Use the macOS development
+  flow as the reference for Windows desktop interaction. Control restores and
+  raises the existing window, where Settings is available. Windows registers
+  its native global shortcut and stays in the tray if startup registration
+  fails. Control shows the error and Settings lets the user change the shortcut.
 - **Orb:** Tkinter visual indicator that can show thinking / ready states
 - **Response Panel:** Tkinter compact panel, always-on-top optional, easy to dismiss, copy button
 
@@ -475,7 +479,7 @@ Windows and hardware evidence alongside the unit-test results.
 - **Required changes:** Add `ui/app.py` for one Tk desktop window and a main-thread
   event drain, `ui/orb.py` for request feedback, and `ui/response_panel.py`
   for the current result, Copy, and Close. Extend `ui/tray.py` to show
-  status and route Show/Quit through the UI handoff. Integrate tray and Tk
+  status and route Control/Quit through the UI handoff. Integrate tray and Tk
   lifecycle without blocking either loop. Keep the main-thread AppKit
   requirements in the Mac development path.
 - **Unit acceptance — `tests/test_ui_app.py`, `tests/test_response_panel.py`,

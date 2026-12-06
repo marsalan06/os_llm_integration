@@ -115,6 +115,7 @@ def run_desktop(
     instruction = ""
     state = AppState.IDLE
     model_status = ""
+    startup_shortcut_error = ""
     closing = False
     fatal_message = ""
     settings_open = False
@@ -133,7 +134,7 @@ def run_desktop(
         show_window()
         if isinstance(tray, MacDesktopTray):
             tray.activate()
-            root.lift()
+        root.lift()
 
     def open_settings() -> None:
         nonlocal settings_open
@@ -162,9 +163,16 @@ def run_desktop(
         session.list_models()
 
     def ready_message() -> str:
+        if startup_shortcut_error:
+            return startup_shortcut_error
         if development:
             return "Copy some text, then select Process copied text."
         return f"Copy some text, then press {config.hotkey}."
+
+    def idle_tray_status() -> str:
+        if startup_shortcut_error:
+            return "Shortcut unavailable. Open Control."
+        return model_status or "Ready"
 
     def close_result() -> None:
         nonlocal state
@@ -172,7 +180,7 @@ def run_desktop(
         state = AppState.IDLE
         orb.render(ready_message())
         if tray:
-            tray.status(model_status or "Ready")
+            tray.status(idle_tray_status())
         if not development:
             root.withdraw()
         root.after_idle(layout_workspace)
@@ -186,7 +194,7 @@ def run_desktop(
             invalid_original = None
 
     def save(candidate: AppConfig, custom_instruction: str) -> None:
-        nonlocal trigger, config, instruction
+        nonlocal trigger, config, instruction, startup_shortcut_error
         replacement = None
         if not development and (trigger is None or candidate.hotkey != config.hotkey):
             proposed = make_trigger(candidate.hotkey, error)
@@ -212,6 +220,11 @@ def run_desktop(
         config, instruction = candidate, custom_instruction
         if replacement:
             previous, trigger = trigger, replacement
+            if startup_shortcut_error:
+                startup_shortcut_error = ""
+                orb.render(ready_message())
+                if tray:
+                    tray.status(idle_tray_status())
             if previous:
                 try:
                     previous.stop()
@@ -237,9 +250,6 @@ def run_desktop(
             quit_app()
         elif event.kind == "show":
             show_from_tray()
-        elif event.kind == "settings":
-            open_settings()
-            show_from_tray()
         elif event.kind == "models":
             settings.models(event.models, event.message)
             root.after_idle(layout_workspace)
@@ -249,7 +259,7 @@ def run_desktop(
         elif event.kind == "model":
             model_status = event.message
             if tray and state is not AppState.THINKING:
-                tray.status(model_status)
+                tray.status(idle_tray_status())
         elif event.state is not None:
             state = event.state
             if state is AppState.THINKING:
@@ -264,7 +274,7 @@ def run_desktop(
             root.after_idle(layout_workspace)
             if tray:
                 title = {
-                    AppState.IDLE: model_status or "Ready",
+                    AppState.IDLE: idle_tray_status(),
                     AppState.THINKING: "Thinking",
                     AppState.RESULT: "Response ready",
                     AppState.ERROR: "Needs attention",
@@ -326,7 +336,7 @@ def run_desktop(
                 "Settings are invalid. Safe defaults are active. Save to back up the old file."
             )
             log_event(_LOG, logging.WARNING, "desktop_settings_recovery_started")
-        root.protocol("WM_DELETE_WINDOW", quit_app if development else root.withdraw)
+        root.protocol("WM_DELETE_WINDOW", root.withdraw)
     except tk.TclError as exc:
         root.destroy()
         raise DesktopPlatformError("Could not initialize the desktop controls.") from exc
@@ -342,8 +352,6 @@ def run_desktop(
             trigger.start(activate)
             tray = MacDesktopTray(lambda action: events.post(DesktopEvent(action)))
             tray.start()
-            # Closing the window keeps the menu bar available for Control.
-            root.protocol("WM_DELETE_WINDOW", root.withdraw)
             ttk.Button(controls, text="Quit", command=quit_app, width=0).pack(side="right")
             ttk.Button(
                 controls,
@@ -363,7 +371,15 @@ def run_desktop(
                 trigger.start(activate)
             except DesktopPlatformError as exc:
                 trigger = None
-                error(str(exc))
+                # Keep startup in the tray. The pending Ready event shows the
+                # registration error in Control, where the shortcut can be changed.
+                startup_shortcut_error = str(exc)
+                log_event(
+                    _LOG,
+                    logging.WARNING,
+                    "desktop_shortcut_unavailable",
+                    error_type=type(exc).__name__,
+                )
         events.start()
         root.mainloop()
         if fatal_message:

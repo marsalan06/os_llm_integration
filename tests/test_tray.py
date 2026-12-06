@@ -357,10 +357,11 @@ def test_windows_integrated_tray_posts_actions_to_ui_and_shuts_down(backend, mon
     tray.start()
     try:
         assert ready.wait(2)
+        assert [item.label for item in icons[0].menu] == ["Control", "Quit"]
         tray.status("Thinking")
         assert icons[0].title == "OS-Layer AI - Thinking"
     finally:
         tray.stop()
-    assert actions == ["show", "settings", "quit"]
+    assert actions == ["show", "quit"]
     assert errors == []
     assert icons[0].stop_calls == 1

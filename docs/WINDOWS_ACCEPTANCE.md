@@ -14,10 +14,23 @@ python -m PyInstaller --noconfirm packaging/oslayer.spec
 .\dist\OSLayerAI\OSLayerAI.exe
 ```
 
-Keep the entire onedir folder together. Open **Settings** from the tray to
-choose a model. A desktop smoke run should cover startup, the tray tooltip,
-duplicate launch, Quit, and a clean relaunch. Record the Windows version,
-artifact revision and outcome.
+Keep the entire onedir folder together. In the signed-in Windows VDI, check
+the desktop flow against macOS development mode:
+
+1. Start the app and verify the window stays hidden. Right-click the tray icon
+   and verify the menu contains **Control** and **Quit**.
+2. Select **Control** from the tray with the window hidden, minimized, and
+   behind another app. Verify the same window comes forward each time.
+3. Open **Settings** inside the window, choose a model, and switch back to
+   **Response**. Verify the shared theme and centered maximized layout at 100%
+   and 150% display scaling. Verify the instruction field is editable only
+   with the **Custom** action selected.
+4. Start with the configured hotkey already in use. Verify the window stays
+   hidden, the tray tooltip reports that the shortcut is unavailable, and
+   **Control** shows the error. Save an available shortcut in **Settings**
+   and verify it works without restarting.
+5. Verify duplicate launch, **Quit**, and a clean relaunch. Record the
+   Windows version, artifact revision, and outcome.
 
 ## Interactive and hardware results
 

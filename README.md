@@ -2,8 +2,8 @@
 
 OS-Layer AI is a private, local-first Windows text assistant. Stage 1 is under
 active development. The CLI accepts typed or copied text. A standalone tray
-mode provides a status icon and Quit. The Orb and Windows hotkey are upcoming
-implementation slices.
+mode provides a status icon and Quit. Desktop mode adds the Orb, settings, and
+the Windows global hotkey.
 
 ## Development
 
@@ -48,16 +48,17 @@ is pending.
 
 ## Desktop flow
 
-Launch with `python -m oslayer --desktop` on Windows. Open **Settings** from
-the tray to choose an installed model, then copy text and press the configured
-hotkey (default `Ctrl+Alt+Space`). On macOS, `python -m oslayer --dev` opens
-an explicit development trigger for the same local request flow. Desktop mode
+Launch with `python -m oslayer --dev` on macOS or `python -m oslayer --desktop`
+on Windows. Both start with the window hidden. Click the macOS menu-bar icon
+or right-click the Windows tray icon, then choose **Control** to open the app
+or **Quit** to exit. Inside the app, open **Settings** to choose an installed
+model. Copy text and select **Process copied text** on macOS or press the
+configured hotkey on Windows (default `Ctrl+Alt+Space`). Desktop mode
 requires Python with Tk support. Use `python -m tkinter` to check the active
 interpreter if startup reports that Tk is missing.
 
-On macOS, `--dev` starts in the menu bar with the window hidden. Click the
-icon and select **Control** to open the window or **Quit** to exit. Settings
-is inside the window. Closing the window keeps the icon available.
+Closing the window keeps the icon available. If the Windows startup shortcut
+is unavailable, open **Control**, then change it in **Settings**.
 
 Settings, request status, and the response use the same desktop window. Use
 **Response** to return from Settings and **Refresh** to retry model discovery.

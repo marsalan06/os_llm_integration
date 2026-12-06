@@ -5,11 +5,15 @@ from __future__ import annotations
 import asyncio
 import logging
 import threading
+from collections.abc import Awaitable, Callable, Coroutine
 from concurrent.futures import Future
+from typing import Any, TypeVar
 
 from oslayer.core.contracts import TextRequest, TextResult
 from oslayer.core.orchestrator import Orchestrator
 from oslayer.utils.logging import log_event
+
+_T = TypeVar("_T")
 
 
 class WorkerError(RuntimeError):
@@ -27,11 +31,18 @@ class WorkerBusyError(WorkerError):
 class InferenceWorker:
     """Own an event loop thread and accept at most one active request."""
 
-    def __init__(self, orchestrator: Orchestrator) -> None:
+    def __init__(
+        self,
+        orchestrator: Orchestrator | None = None,
+        *,
+        cleanup: Callable[[], Awaitable[None]] | None = None,
+    ) -> None:
         self._orchestrator = orchestrator
+        self._cleanup = cleanup
+        self._cleanup_failed = False
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._active: Future[TextResult] | None = None
+        self._active: Future[Any] | None = None
         # A future may finish before add_done_callback returns; RLock makes that
         # synchronous callback path safe without widening the critical section.
         self._lifecycle_lock = threading.RLock()
@@ -42,6 +53,7 @@ class InferenceWorker:
         with self._lifecycle_lock:
             if self._thread and self._thread.is_alive():
                 return
+            self._cleanup_failed = False
             self._ready.clear()
             self._thread = threading.Thread(
                 target=self._run_loop,
@@ -56,6 +68,13 @@ class InferenceWorker:
         log_event(self._logger, logging.INFO, "inference_worker_started")
 
     def submit(self, request: TextRequest) -> Future[TextResult]:
+        orchestrator = self._orchestrator
+        if orchestrator is None:
+            raise WorkerError("No request processor is configured for this worker.")
+        return self.submit_job(lambda: orchestrator.process(request))
+
+    def submit_job(self, job: Callable[[], Coroutine[Any, Any, _T]]) -> Future[_T]:
+        """Reserve the single slot before creating the request coroutine."""
         with self._lifecycle_lock:
             if self._loop is None or self._thread is None or not self._thread.is_alive():
                 raise WorkerNotRunningError(
@@ -63,10 +82,7 @@ class InferenceWorker:
                 )
             if self._active is not None and not self._active.done():
                 raise WorkerBusyError("OS-Layer AI is already processing another request.")
-            future = asyncio.run_coroutine_threadsafe(
-                self._orchestrator.process(request),
-                self._loop,
-            )
+            future = asyncio.run_coroutine_threadsafe(job(), self._loop)
             self._active = future
             future.add_done_callback(self._clear_active)
             return future
@@ -88,6 +104,8 @@ class InferenceWorker:
             self._thread = None
             self._loop = None
             self._active = None
+        if self._cleanup_failed:
+            raise WorkerError("The local inference connection could not be closed cleanly.")
         log_event(self._logger, logging.INFO, "inference_worker_stopped")
 
     def _run_loop(self) -> None:
@@ -104,9 +122,21 @@ class InferenceWorker:
                 task.cancel()
             if pending:
                 loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-            loop.close()
+            try:
+                if self._cleanup:
+                    loop.run_until_complete(self._cleanup())
+            except Exception as exc:
+                self._cleanup_failed = True
+                log_event(
+                    self._logger,
+                    logging.ERROR,
+                    "worker_cleanup_failed",
+                    error_type=type(exc).__name__,
+                )
+            finally:
+                loop.close()
 
-    def _clear_active(self, future: Future[TextResult]) -> None:
+    def _clear_active(self, future: Future[Any]) -> None:
         with self._lifecycle_lock:
             if self._active is future:
                 self._active = None

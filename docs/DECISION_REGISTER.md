@@ -289,11 +289,14 @@ replaceable boundaries, and supports the low-resource target.
   shutdown, and failure handling. Interactive Windows tray testing is pending.
 - Desktop closeout: 184 unit tests and Ruff lint/format passed. Workflow YAML
   and PyInstaller spec syntax were checked locally.
+- Tray consistency: 185 unit tests and Ruff lint/format passed, including
+  mocked Windows tray actions and startup shortcut recovery.
 - Pending: UI/Win32 integration, Windows build, and physical 8 GB acceptance.
 
 ### Corrective, completion, or rollback commits
 
-- `None`
+- `92ee5db1f67a6ecad885dd06d37026b73ca67232` — aligned the Windows Tk and
+  tray flow with macOS Control/Quit and kept shortcut recovery in the app.
 
 ## S1-DEV-001 — macOS Development And Windows Verification
 
@@ -349,9 +352,12 @@ evidence and must not be deferred until release.
   explicitly on macOS. Unit tests cover enabling it at startup.
 - Native macOS smoke checks passed for live local generation with synthetic
   input, single-window layout, and tray Control/Quit with hidden startup.
+- Tray consistency: 185 unit tests passed on macOS. The Windows VDI checklist
+  covers Control/Quit, hidden startup, focus, DPI, and shortcut recovery.
 - Pending: Windows CI/VM, interactive Windows, PyInstaller build, and
   target-device evidence.
 
 ### Corrective, completion, or rollback commits
 
-- `None`
+- `92ee5db1f67a6ecad885dd06d37026b73ca67232` — applied the macOS interaction
+  baseline to Windows and documented the matching VDI acceptance checks.

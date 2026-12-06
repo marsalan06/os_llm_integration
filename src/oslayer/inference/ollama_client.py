@@ -16,8 +16,10 @@ from oslayer.core.contracts import (
 )
 from oslayer.inference.base import (
     InferenceBackendError,
+    InferenceError,
     InferenceTimeoutError,
     InvalidInferenceResponseError,
+    LocalModelRequiredError,
     ModelNotFoundError,
     OllamaUnavailableError,
 )
@@ -32,6 +34,7 @@ class ModelInfo:
     size_bytes: int | None = None
     parameter_size: str | None = None
     quantization_level: str | None = None
+    remote: bool = False
 
 
 class OllamaClient:
@@ -64,6 +67,57 @@ class OllamaClient:
 
     async def list_models(self) -> tuple[ModelInfo, ...]:
         response = await self._request("GET", "/api/tags", operation="list_models")
+        models = self._parse_models(response)
+        log_event(self._logger, logging.INFO, "ollama_models_listed", count=len(models))
+        return models
+
+    async def loaded_models(self) -> tuple[ModelInfo, ...]:
+        response = await self._request("GET", "/api/ps", operation="loaded_models")
+        return self._parse_models(response)
+
+    async def require_local_model(self, model: str) -> str:
+        """Return an explicitly local reference after checking current Ollama metadata."""
+        # Force local routing on the metadata request and on the eventual
+        # operation, including if an alias changes between the two calls.
+        local_ref = _local_ref(model)
+        try:
+            response = await self._request(
+                "POST",
+                "/api/show",
+                operation="verify_local_model",
+                model=model,
+                json={"model": local_ref},
+            )
+            info = _parse_json_object(response)
+        except (OllamaUnavailableError, InferenceTimeoutError):
+            raise
+        except InferenceError as exc:
+            raise LocalModelRequiredError(
+                "Could not verify the model locally. Install or choose a local GGUF text model."
+            ) from exc
+
+        details = info.get("details")
+        model_info = info.get("model_info")
+        capabilities = info.get("capabilities")
+        architecture = (
+            model_info.get("general.architecture") if isinstance(model_info, dict) else None
+        )
+        if (
+            _has_remote_model(info)
+            or not isinstance(details, dict)
+            or details.get("format") != "gguf"
+            or not isinstance(architecture, str)
+            or not architecture.strip()
+            or not isinstance(capabilities, list)
+            or "completion" not in capabilities
+        ):
+            raise LocalModelRequiredError(
+                "Could not verify the model as a local GGUF text model. Choose another model."
+            )
+        return local_ref
+
+    @staticmethod
+    def _parse_models(response: httpx.Response) -> tuple[ModelInfo, ...]:
         payload = _parse_json_object(response)
         raw_models = payload.get("models")
         if not isinstance(raw_models, list):
@@ -89,10 +143,10 @@ class OllamaClient:
                     size_bytes=_optional_int(item.get("size")),
                     parameter_size=_optional_str(details.get("parameter_size")),
                     quantization_level=_optional_str(details.get("quantization_level")),
+                    remote=_has_remote_model(item),
                 )
             )
 
-        log_event(self._logger, logging.INFO, "ollama_models_listed", count=len(models))
         return tuple(models)
 
     async def generate(
@@ -103,8 +157,9 @@ class OllamaClient:
         prompt: str,
         options: GenerationOptions,
     ) -> InferenceResponse:
+        local_ref = await self.require_local_model(model)
         payload = {
-            "model": model,
+            "model": local_ref,
             "system": system,
             "prompt": prompt,
             "stream": False,
@@ -162,7 +217,7 @@ class OllamaClient:
         )
 
     async def unload_model(self, model: str) -> None:
-        payload = {"model": model, "keep_alive": 0}
+        payload = {"model": _local_ref(model), "keep_alive": 0}
         await self._request(
             "POST",
             "/api/generate",
@@ -171,6 +226,17 @@ class OllamaClient:
             json=payload,
         )
         log_event(self._logger, logging.INFO, "ollama_model_unloaded", model=model)
+
+    async def load_model(self, model: str, keep_alive: str) -> None:
+        local_ref = await self.require_local_model(model)
+        await self._request(
+            "POST",
+            "/api/generate",
+            operation="load_model",
+            model=model,
+            json={"model": local_ref, "keep_alive": keep_alive, "stream": False},
+        )
+        log_event(self._logger, logging.INFO, "ollama_model_loaded", model=model)
 
     async def _request(
         self,
@@ -243,6 +309,25 @@ def _parse_json_object(response: httpx.Response) -> dict[str, Any]:
             "Ollama returned an unexpected response. Restart Ollama and try again."
         )
     return payload
+
+
+def _has_remote_model(metadata: dict[str, Any]) -> bool:
+    # Ollama omits these fields or emits empty strings for local models.
+    return any(metadata.get(field) not in (None, "") for field in ("remote_host", "remote_model"))
+
+
+def _local_ref(model: str) -> str:
+    name = model.strip()
+    if name.lower().endswith(":local"):
+        name = name[:-6]
+    if not name.strip():
+        raise LocalModelRequiredError("Choose an installed local GGUF text model.")
+    parts = name.rsplit("/", 1)[-1].lower().split(":")
+    if any(part == "cloud" or part.endswith("-cloud") for part in parts):
+        raise LocalModelRequiredError(
+            "Cloud models are disabled. Choose an installed local GGUF text model."
+        )
+    return f"{name}:local"
 
 
 def _optional_int(value: object) -> int | None:

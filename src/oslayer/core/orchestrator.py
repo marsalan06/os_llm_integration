@@ -18,6 +18,7 @@ from oslayer.inference.base import (
     InferenceProvider,
     InferenceTimeoutError,
     InvalidInferenceResponseError,
+    LocalModelRequiredError,
     ModelNotFoundError,
     OllamaUnavailableError,
 )
@@ -82,6 +83,8 @@ class Orchestrator:
                 return _error(ErrorCode.OLLAMA_UNAVAILABLE, str(exc))
             except ModelNotFoundError as exc:
                 return _error(ErrorCode.MODEL_NOT_FOUND, str(exc))
+            except LocalModelRequiredError as exc:
+                return _error(ErrorCode.LOCAL_MODEL_REQUIRED, str(exc))
             except InferenceTimeoutError as exc:
                 return _error(ErrorCode.TIMEOUT, str(exc))
             except InvalidInferenceResponseError as exc:

@@ -19,6 +19,10 @@ class ModelNotFoundError(InferenceError):
     """The selected model is not installed in Ollama."""
 
 
+class LocalModelRequiredError(InferenceError):
+    """The model is cloud-backed or cannot be confirmed to run on this machine."""
+
+
 class InferenceTimeoutError(InferenceError):
     """The local request exceeded its configured timeout."""
 

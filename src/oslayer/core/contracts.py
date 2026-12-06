@@ -35,6 +35,7 @@ class ErrorCode(StrEnum):
     BUSY = "busy"
     OLLAMA_UNAVAILABLE = "ollama_unavailable"
     MODEL_NOT_FOUND = "model_not_found"
+    LOCAL_MODEL_REQUIRED = "local_model_required"
     TIMEOUT = "timeout"
     INVALID_RESPONSE = "invalid_response"
     BACKEND_ERROR = "backend_error"

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -17,7 +18,8 @@ from oslayer.core.paths import PathConfigurationError, default_config_path
 from oslayer.inference.base import InferenceError
 from oslayer.inference.model_manager import ModelManager
 from oslayer.inference.ollama_client import OllamaClient
-from oslayer.utils.logging import configure_logging
+from oslayer.platform.base import DesktopPlatformError
+from oslayer.utils.logging import configure_logging, log_event
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -36,6 +38,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--tray",
         action="store_true",
         help="Run OS-Layer AI in the system tray until you choose Quit.",
+    )
+    input_source.add_argument("--desktop", action="store_true", help="Run the Windows desktop app.")
+    input_source.add_argument(
+        "--dev", action="store_true", help="Run the macOS desktop dev trigger."
     )
     parser.add_argument("--model", help="Installed Ollama model name; overrides settings.")
     parser.add_argument(
@@ -70,6 +76,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     ):
         parser.error("--tray only accepts --log-level alongside it.")
+    if (args.desktop or args.dev) and (
+        args.list_models
+        or any(
+            value is not None
+            for value in (args.model, args.action, args.instruction, args.unload_model)
+        )
+    ):
+        parser.error("Desktop modes accept settings from --config and logging from --log-level.")
     configure_logging(args.log_level)
 
     try:
@@ -85,15 +99,65 @@ def main(argv: Sequence[str] | None = None) -> int:
             print("OS-Layer AI tray closed.")
             return 0
 
+        if args.desktop or args.dev:
+            _run_desktop(args.config, development=args.dev)
+            print("OS-Layer AI desktop closed.")
+            return 0
+
         config_path = args.config or default_config_path()
         config = ConfigStore(config_path).load()
         return asyncio.run(_run(args, config))
     except (ConfigError, PathConfigurationError) as exc:
         print(f"Settings error: {exc}", file=sys.stderr)
         return 2
+    except DesktopPlatformError as exc:
+        log_event(
+            logging.getLogger(__name__),
+            logging.ERROR,
+            "desktop_failed",
+            error_type=type(exc).__name__,
+        )
+        print(f"Desktop error: {exc}", file=sys.stderr)
+        return 1
     except KeyboardInterrupt:
         print("Tray interrupted." if args.tray else "Request cancelled.", file=sys.stderr)
         return 130
+
+
+def _run_desktop(config_path: Path | None, *, development: bool) -> None:
+    expected = "darwin" if development else "win32"
+    if sys.platform != expected:
+        flag, system = ("--dev", "macOS") if development else ("--desktop", "Windows")
+        raise DesktopPlatformError(f"{flag} requires {system}. Use the CLI on this host.")
+
+    from oslayer.platform.windows.clipboard import read_clipboard
+    from oslayer.ui.app import run_desktop
+
+    if development:
+        from oslayer.platform.dev.paths import settings_path
+
+        run_desktop(
+            ConfigStore(config_path or settings_path()),
+            capture=read_clipboard,
+            make_trigger=_unused_windows_trigger,
+            development=True,
+        )
+    else:
+        from oslayer.platform.windows.hotkey import WindowsHotkey
+        from oslayer.platform.windows.paths import settings_path
+        from oslayer.platform.windows.single_instance import desktop_mutex
+
+        with desktop_mutex():
+            run_desktop(
+                ConfigStore(config_path or settings_path()),
+                capture=read_clipboard,
+                make_trigger=lambda chord, error: WindowsHotkey(chord, on_error=error),
+                development=False,
+            )
+
+
+def _unused_windows_trigger(*_: object):
+    raise DesktopPlatformError("The Windows hotkey is unavailable in macOS development mode.")
 
 
 async def _run(args: argparse.Namespace, config: AppConfig) -> int:

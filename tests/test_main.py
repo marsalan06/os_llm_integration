@@ -1,11 +1,13 @@
 import sys
 from argparse import Namespace
+from contextlib import contextmanager
 
 import pytest
 
 import oslayer.main as app_main
 from oslayer.core.config import AppConfig
 from oslayer.core.contracts import ActionMode, GenerationMetrics, InferenceResponse
+from oslayer.inference.base import LocalModelRequiredError
 from oslayer.inference.ollama_client import ModelInfo
 from oslayer.ui import tray
 
@@ -22,6 +24,9 @@ class FakeClient:
 
     async def list_models(self):
         return (ModelInfo(name="small-model", parameter_size="3B", quantization_level="Q4"),)
+
+    async def require_local_model(self, model):
+        return f"{model}:local"
 
     async def unload_model(self, model):
         self.unloaded = model
@@ -77,6 +82,21 @@ def test_cli_uses_copied_unicode_text(monkeypatch, capsys) -> None:
 
     assert code == 0
     assert capsys.readouterr().out.strip() == "CLI answer"
+
+
+def test_cli_surfaces_local_model_policy_failure(monkeypatch, capsys, tmp_path):
+    class CloudClient(FakeClient):
+        async def generate(self, **kwargs):
+            raise LocalModelRequiredError("Choose an installed local GGUF text model.")
+
+    monkeypatch.setattr(app_main, "OllamaClient", CloudClient)
+    assert (
+        app_main.main(
+            ["--config", str(tmp_path / "settings.json"), "--text", "example", "--model", "saved"]
+        )
+        == 1
+    )
+    assert "Choose an installed local GGUF text model" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("clipboard_error", [False, True])
@@ -186,3 +206,43 @@ def test_tray_entrypoint_rejects_cli_flags(flags, capsys):
 
     assert exc.value.code == 2
     assert "--tray" in capsys.readouterr().err
+
+
+def test_desktop_on_unsupported_host_never_imports_native_adapters(monkeypatch, capsys):
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "oslayer.platform.windows.hotkey", None)
+    assert app_main.main(["--desktop"]) == 1
+    assert "requires Windows" in capsys.readouterr().err
+
+
+def test_duplicate_desktop_exit_precedes_ui(monkeypatch, capsys):
+    from oslayer.platform.windows import single_instance
+    from oslayer.ui import app
+
+    @contextmanager
+    def duplicate():
+        raise app_main.DesktopPlatformError("OS-Layer AI is already open.")
+        yield
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("The duplicate instance must never create a UI")
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(single_instance, "desktop_mutex", duplicate)
+    monkeypatch.setattr(app, "run_desktop", unexpected)
+    assert app_main.main(["--desktop"]) == 1
+    assert "already open" in capsys.readouterr().err
+
+
+def test_dev_dispatch_does_not_load_windows_hotkey(monkeypatch, capsys, tmp_path):
+    from oslayer.ui import app
+
+    def launch(store, *, capture, make_trigger, development):
+        assert development
+        assert store.path == tmp_path / "custom.json"
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setitem(sys.modules, "oslayer.platform.windows.hotkey", None)
+    monkeypatch.setattr(app, "run_desktop", launch)
+    assert app_main.main(["--dev", "--config", str(tmp_path / "custom.json")]) == 0
+    assert "desktop closed" in capsys.readouterr().out

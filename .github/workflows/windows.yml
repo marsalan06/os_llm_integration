@@ -1,0 +1,40 @@
+name: Windows desktop checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test and build tooling
+        run: python -m pip install -e ".[dev]" "pyinstaller>=6,<7"
+      - name: Check imports and run unit tests
+        run: |
+          python -c "import tkinter, pystray; import oslayer.platform.windows.hotkey"
+          python -m oslayer --help
+          python -m pytest
+      - name: Build Windows onedir artifact
+        run: python -m PyInstaller --noconfirm packaging/oslayer.spec
+      - name: Verify artifact files
+        shell: pwsh
+        run: |
+          if (!(Test-Path dist/OSLayerAI/OSLayerAI.exe) -or
+              !(Test-Path dist/OSLayerAI/_internal/python312.dll)) {
+            throw "Windows executable or embedded Python runtime is missing."
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OSLayerAI-windows
+          path: dist/OSLayerAI
+          if-no-files-found: error

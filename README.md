@@ -1,8 +1,9 @@
 # OS-Layer AI
 
 OS-Layer AI is a private, local-first Windows text assistant. Stage 1 is under
-active development. The CLI accepts typed or copied text. The desktop tray,
-Orb, and Windows hotkey are upcoming implementation slices.
+active development. The CLI accepts typed or copied text. A standalone tray
+mode provides a status icon and Quit. The Orb and Windows hotkey are upcoming
+implementation slices.
 
 ## Development
 
@@ -32,6 +33,18 @@ for local setup.
 
 The application calls only the configured loopback Ollama endpoint. It does
 not log or persist source text, prompts, or generated answers.
+
+## Standalone tray
+
+In a signed-in desktop session, run `python -m oslayer --tray` with the
+project virtual environment active. On macOS, click the menu-bar icon to
+find **Quit**. On Windows, right-click the notification-area icon. Hover over
+the icon for **Ready**, which means the tray is running.
+
+Tray mode runs independently of Ollama and the clipboard. The project owner
+confirmed the tooltip and Quit on macOS with AppKit accessory mode enabled.
+The tray now enables that mode automatically. Interactive Windows verification
+is pending.
 
 ## Project References
 

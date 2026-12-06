@@ -47,7 +47,7 @@ package, compile, and CLI checks, plus a live local Ollama generation smoke test
 
 ## Current Implementation
 
-The first vertical slice now includes:
+The CLI and standalone tray slices include:
 
 - Python package metadata and an isolated Python 3.12 development environment.
 - Typed request/result/state/error and generation contracts.
@@ -59,11 +59,14 @@ The first vertical slice now includes:
 - Metadata-only logging that rejects content-bearing fields.
 - Source-mode CLI for generation from `--text` or copied text via `--clipboard`,
   model listing, and model unload.
-- 82 unit tests, including Unicode clipboard input and empty/unavailable clipboard handling.
+- Standalone `--tray` mode with a Ready tooltip and Quit. It starts without
+  Ollama or clipboard access. On macOS, AppKit accessory mode enables menu-bar
+  interaction and icon visibility is set on the main thread.
+- 104 unit tests, including clipboard handling, tray lifecycle, and macOS activation.
 
 Not yet implemented: desktop clipboard/selection adapters, `platform/dev`, Win32
-hotkey/mutex/paths, Tkinter UI, tray/Orb/settings, idle timer wiring, Windows
-build/CI, and target-device acceptance.
+hotkey/mutex/paths, Tkinter UI, expanded tray actions and request status,
+Orb/settings, idle timer wiring, Windows build/CI, and target-device acceptance.
 
 ### Current Source Layout
 
@@ -71,7 +74,7 @@ build/CI, and target-device acceptance.
 src/oslayer/                 : Application package
 ├── __init__.py              : Package initializer
 ├── __main__.py              : Entry point for python -m oslayer
-├── main.py                  : Reads CLI or clipboard text and prints the result
+├── main.py                  : Routes CLI requests and standalone tray startup
 ├── core/                    : Platform-neutral application logic
 │   ├── contracts.py         : Request, result, state, and error types
 │   ├── config.py            : JSON settings validation and persistence
@@ -83,6 +86,7 @@ src/oslayer/                 : Application package
 │   ├── base.py              : Inference interface and errors
 │   ├── ollama_client.py     : Local Ollama HTTP client
 │   └── model_manager.py     : Model listing, loading, and unloading
+├── ui/tray.py               : Standalone tray lifecycle and macOS activation
 └── utils/logging.py         : Metadata-only diagnostics
 tests/                       : Automated tests
 docs/                        : Project plans, decisions, and Ollama commands
@@ -96,7 +100,9 @@ and `ollama_client.py` to call the local model. The CLI prints the result.
 On 6 December 2026, the macOS CLI successfully ran `--action summarize` with
 `qwen2.5:1.5b` against `127.0.0.1:11434`. Ollama returned HTTP 200 and the CLI
 printed the generated response. The project owner also confirmed a live
-clipboard-to-summary run on macOS. Windows verification is still pending.
+clipboard-to-summary run on macOS. With accessory mode enabled explicitly, the
+project owner confirmed the tray tooltip and a clean Quit. Tests cover the
+automatic activation path. Interactive Windows tray verification is pending.
 
 ### Required
 

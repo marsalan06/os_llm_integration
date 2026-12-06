@@ -376,22 +376,27 @@ Do not start the floating UI until the backend flow works cleanly from the comma
 
 ### 11.1 Current Implementation Progress
 
-The first platform-neutral vertical slice is implemented and recorded in
-modular commits:
+The platform-neutral CLI and standalone tray slices are implemented:
 
 - Complete: package scaffold, typed contracts, JSON config, paths, prompt
   templates, direct Ollama client, model manager, single-request orchestrator,
   background worker, metadata-only logging, and source-mode CLI with
   `--text` and `--clipboard` input.
-- Verified on macOS: 82 unit tests and Ruff lint/format. A live
+- Standalone `--tray` mode shows a Ready tooltip and provides Quit. macOS
+  enables AppKit accessory mode before creating the status icon and shows it
+  on the main thread. Tray mode starts independently of Ollama and the clipboard.
+- Verified on macOS: 104 unit tests and Ruff lint/format. A live
   `qwen2.5:1.5b` CLI summary passed, and the project owner confirmed the
-  live clipboard-to-summary flow.
+  live clipboard-to-summary flow. The project owner also confirmed the tray
+  tooltip and Quit when accessory mode was enabled explicitly. Unit tests
+  cover automatic activation during startup.
 - TODO (model quality): Keep `qwen2.5:1.5b` for smoke tests. Its output quality
   is below expectations. Before finalizing the recommended model, compare
   alternatives on representative Phase 1 tasks and check latency and RAM on
   the target 8 GB Windows machine.
 - Pending: desktop clipboard/selection integration, dev platform adapter,
-  Win32 hotkey/mutex/paths, Tkinter/tray/Orb/settings, idle timer wiring,
+  Win32 hotkey/mutex/paths, Tkinter/Orb/settings, expanded tray actions and
+  request status, idle timer wiring, interactive Windows tray verification,
   Windows CI/build, and physical 8 GB acceptance.
 
 Full implementation commit hashes and decision mappings are maintained in

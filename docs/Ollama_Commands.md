@@ -15,6 +15,15 @@ curl -fsS --max-time 3 http://127.0.0.1:11434/api/tags
 
 If the CLI reports a client version and warns that it cannot connect, the CLI is installed. Start the server and retry the API check. An empty `models` list means the API is reachable but has no models available. [List models API](https://docs.ollama.com/api/tags)
 
+## Keep Ollama local
+
+OS-Layer AI checks current metadata for an installed local GGUF text model
+before sending text or preloading it. Enable local-only mode on the Ollama
+server as an additional safeguard. Set `OLLAMA_NO_CLOUD=1` in the environment
+used to start the server, or set `"disable_ollama_cloud": true` in Ollama's
+`server.json`, then restart Ollama. OS-Layer AI does not change this setting.
+[Ollama local-only setup](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features)
+
 ## Smoke-test OS-Layer AI
 
 From the repo root, with the Python environment set up as described in the [project README](../README.md), use any local text model from `ollama ls`. For a fresh setup, `qwen2.5:1.5b` is a roughly 1 GB download. [Model details](https://ollama.com/library/qwen2.5:1.5b)

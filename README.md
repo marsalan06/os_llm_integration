@@ -46,6 +46,26 @@ confirmed the tooltip and Quit on macOS with AppKit accessory mode enabled.
 The tray now enables that mode automatically. Interactive Windows verification
 is pending.
 
+## Desktop flow
+
+Launch with `python -m oslayer --desktop` on Windows. Open **Settings** from
+the tray to choose an installed model, then copy text and press the configured
+hotkey (default `Ctrl+Alt+Space`). On macOS, `python -m oslayer --dev` opens
+an explicit development trigger for the same local request flow. Desktop mode
+requires Python with Tk support. Use `python -m tkinter` to check the active
+interpreter if startup reports that Tk is missing.
+
+On macOS, `--dev` starts in the menu bar with the window hidden. Click the
+icon and select **Control** to open the window or **Quit** to exit. Settings
+is inside the window. Closing the window keeps the icon available.
+
+Settings, request status, and the response use the same desktop window. Use
+**Response** to return from Settings and **Refresh** to retry model discovery.
+On Windows, closing the response hides the window and keeps the tray running.
+
+See the [Windows acceptance record](docs/WINDOWS_ACCEPTANCE.md) for the build
+command and remaining native checks.
+
 ## Project References
 
 - `docs/MASTER_BLUEPRINT.md`

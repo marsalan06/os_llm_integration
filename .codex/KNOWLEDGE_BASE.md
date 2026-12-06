@@ -1,6 +1,6 @@
 # OS-Layer AI Knowledge Base
 
-**Updated:** 6 December 2026
+**Updated:** 7 December 2026
 
 **Project state:** Stage 1 implementation in progress
 **Active milestone:** Stage 1 / Phase 1 MVP
@@ -47,7 +47,7 @@ package, compile, and CLI checks, plus a live local Ollama generation smoke test
 
 ## Current Implementation
 
-The CLI and standalone tray slices include:
+The CLI, standalone tray, and desktop implementation include:
 
 - Python package metadata and an isolated Python 3.12 development environment.
 - Typed request/result/state/error and generation contracts.
@@ -62,11 +62,17 @@ The CLI and standalone tray slices include:
 - Standalone `--tray` mode with a Ready tooltip and Quit. It starts without
   Ollama or clipboard access. On macOS, AppKit accessory mode enables menu-bar
   interaction and icon visibility is set on the main thread.
-- 104 unit tests, including clipboard handling, tray lifecycle, and macOS activation.
-
-Not yet implemented: desktop clipboard/selection adapters, `platform/dev`, Win32
-hotkey/mutex/paths, Tkinter UI, expanded tray actions and request status,
-Orb/settings, idle timer wiring, Windows build/CI, and target-device acceptance.
+- Windows `--desktop` mode with native hotkey and single-instance adapters,
+  a one-shot clipboard pipeline, Tk feedback and settings, and idle model
+  handling. macOS `--dev` starts hidden in the menu bar. **Control** opens the
+  same Tk window with an explicit development trigger.
+- Review fixes covered by unit tests: local-only GGUF eligibility and routing,
+  per-event UI error isolation, uncertain model status after failed unload,
+  and desktop settings fallback with backup on explicit Save.
+- macOS verification includes 184 unit tests, a live Tk/Ollama smoke test
+  with synthetic input, and native menu-bar Control/Quit checks.
+- Windows CI workflow and onedir build spec. Windows build/CI execution,
+  interactive verification, and physical 8 GB acceptance are pending.
 
 ### Current Source Layout
 
@@ -74,19 +80,21 @@ Orb/settings, idle timer wiring, Windows build/CI, and target-device acceptance.
 src/oslayer/                 : Application package
 ├── __init__.py              : Package initializer
 ├── __main__.py              : Entry point for python -m oslayer
-├── main.py                  : Routes CLI requests and standalone tray startup
+├── main.py                  : Routes CLI, standalone tray, and desktop startup
 ├── core/                    : Platform-neutral application logic
 │   ├── contracts.py         : Request, result, state, and error types
 │   ├── config.py            : JSON settings validation and persistence
 │   ├── paths.py             : Resolves settings and app-data paths
 │   ├── prompts.py           : Builds instructions for the chosen text action
 │   ├── orchestrator.py      : Validates requests and coordinates generation
-│   └── worker.py            : Background worker for single-request execution
+│   ├── worker.py            : Background worker for single-request execution
+│   └── desktop_session.py   : Clipboard, request, and model lifecycle
 ├── inference/               : Model backend boundary
 │   ├── base.py              : Inference interface and errors
 │   ├── ollama_client.py     : Local Ollama HTTP client
 │   └── model_manager.py     : Model listing, loading, and unloading
-├── ui/tray.py               : Standalone tray lifecycle and macOS activation
+├── platform/                : Windows adapters and macOS dev trigger
+├── ui/                      : Tray, Tk app, Orb, response panel, and settings
 └── utils/logging.py         : Metadata-only diagnostics
 tests/                       : Automated tests
 docs/                        : Project plans, decisions, and Ollama commands
@@ -299,6 +307,12 @@ low-memory acceptance testing.
   explicitly gated internet tools.
 - **Stage 5:** deeper Windows integration, reliability, performance, edge-case
   polish, and a broader permissioned action set.
+
+Proposed post-MVP inputs (`XP-INPUT-001`): one-shot screenshot analysis and a
+voice shortcut. Research TODO: benchmark one on-device multimodal model for
+text, images, and audio on a real 8 GB Windows PC. Separate OCR and speech
+engines are optional fallbacks only if measurements justify them. Recommended
+for Stage 2 after Phase 1 acceptance and permission groundwork.
 
 No later-stage feature should weaken the deny-by-default, explicit-consent,
 fully-audited action model.

@@ -1,11 +1,12 @@
 import logging
 import sys
+from threading import Event
 from types import SimpleNamespace
 
 import pytest
 
 from oslayer.ui import tray
-from oslayer.ui.tray import TrayError, run_tray
+from oslayer.ui.tray import MacDesktopTray, TrayError, WindowsDesktopTray, run_tray
 
 
 class FakeIcon:
@@ -80,6 +81,91 @@ def test_tray_shows_icon_and_quits(backend, caplog):
     assert [item.label for item in icon.menu] == ["Quit"]
     assert icon.stop_calls == 1
     assert caplog.messages == ["tray_started", "tray_stopped"]
+
+
+@pytest.fixture
+def mac_desktop_backend(monkeypatch, macos):
+    app, _, policies = macos
+    activated, removed, titles, items = [], [], [], []
+    app.activateIgnoringOtherApps_ = activated.append
+    button = SimpleNamespace(setImage_=lambda image: None, setToolTip_=titles.append)
+    item = SimpleNamespace(button=lambda: button, setMenu_=lambda menu: None)
+    bar = SimpleNamespace(statusItemWithLength_=lambda size: item, removeStatusItem_=removed.append)
+    image = SimpleNamespace(setSize_=lambda size: None)
+    menu = SimpleNamespace(setAutoenablesItems_=lambda enabled: None, addItem_=items.append)
+    target = SimpleNamespace(publish=None)
+
+    def new_item(title, selector, key):
+        assert selector == b"oslayerDesktopAction:"
+        entry = SimpleNamespace(title=title)
+        entry.setRepresentedObject_ = lambda action: setattr(entry, "action", action)
+        entry.setTarget_ = lambda target: setattr(entry, "target", target)
+        return entry
+
+    monkeypatch.setattr(
+        tray,
+        "_mac_menu_target_class",
+        lambda: SimpleNamespace(alloc=lambda: SimpleNamespace(init=lambda: target)),
+    )
+    appkit = sys.modules["AppKit"]
+    appkit.NSStatusBar = SimpleNamespace(systemStatusBar=lambda: bar)
+    appkit.NSSquareStatusItemLength = 1
+    appkit.NSImage = SimpleNamespace(
+        alloc=lambda: SimpleNamespace(initWithData_=lambda data: image)
+    )
+    appkit.NSMenu = SimpleNamespace(
+        alloc=lambda: SimpleNamespace(initWithTitle_=lambda title: menu)
+    )
+    appkit.NSMenuItem = SimpleNamespace(
+        alloc=lambda: SimpleNamespace(initWithTitle_action_keyEquivalent_=new_item)
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "Foundation",
+        SimpleNamespace(NSData=lambda data: data, NSMakeSize=lambda width, height: (width, height)),
+    )
+    return SimpleNamespace(
+        activated=activated,
+        removed=removed,
+        titles=titles,
+        items=items,
+        item=item,
+        bar=bar,
+        policies=policies,
+    )
+
+
+def test_mac_desktop_tray_publishes_menu_actions_and_removes_icon_once(mac_desktop_backend):
+    actions = []
+    desktop = MacDesktopTray(actions.append)
+    desktop.start()
+    desktop.start()
+    desktop.activate()
+    desktop.status("Thinking")
+    backend = mac_desktop_backend
+    assert backend.activated == [True]
+    assert len(backend.policies) == 1
+    assert backend.titles == ["OS-Layer AI - Ready", "OS-Layer AI - Thinking"]
+    assert [entry.title for entry in backend.items] == ["Control", "Quit"]
+    for entry in backend.items:
+        entry.target.publish(entry.action)
+    assert actions == ["show", "quit"]
+    desktop.stop()
+    desktop.stop()
+    assert backend.removed == [backend.item]
+    assert all(entry.target.publish is None for entry in backend.items)
+
+
+def test_mac_desktop_tray_cleans_up_partial_start(mac_desktop_backend, monkeypatch):
+    def fail(menu):
+        raise RuntimeError("Native menu rejected")
+
+    backend = mac_desktop_backend
+    monkeypatch.setattr(backend.item, "setMenu_", fail)
+    desktop = MacDesktopTray(lambda action: None)
+    with pytest.raises(TrayError, match="Could not start the macOS menu bar"):
+        desktop.start()
+    assert backend.removed == [backend.item]
 
 
 def test_macos_enables_accessory_mode_before_creating_icon(backend, macos, monkeypatch):
@@ -244,3 +330,37 @@ def test_failed_quit_can_be_retried(backend, monkeypatch, caplog):
         "tray_quit_failed error_type='OSError' recovery='Select Quit again.'",
         "tray_stopped",
     ]
+
+
+def test_windows_integrated_tray_posts_actions_to_ui_and_shuts_down(backend, monkeypatch):
+    _, icons = backend
+    ready = Event()
+    stop = Event()
+    actions = []
+    errors = []
+    default_stop = FakeIcon.stop
+
+    def run(icon, *, setup):
+        setup(icon)
+        for item in icon.menu:
+            item.action()
+        ready.set()
+        assert stop.wait(2)
+
+    def release(icon):
+        default_stop(icon)
+        stop.set()
+
+    monkeypatch.setattr(FakeIcon, "run", run)
+    monkeypatch.setattr(FakeIcon, "stop", release)
+    tray = WindowsDesktopTray(actions.append, errors.append)
+    tray.start()
+    try:
+        assert ready.wait(2)
+        tray.status("Thinking")
+        assert icons[0].title == "OS-Layer AI - Thinking"
+    finally:
+        tray.stop()
+    assert actions == ["show", "settings", "quit"]
+    assert errors == []
+    assert icons[0].stop_calls == 1

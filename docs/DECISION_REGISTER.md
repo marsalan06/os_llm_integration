@@ -159,6 +159,8 @@ agent actions, persistence, or broader automation.
   orchestration, worker lifecycle, and source-mode CLI.
 - `0a4bfcc00dad469c3a0ffed201af4dea90c33d14` — explicit clipboard input for
   the source-mode CLI, with empty and unavailable clipboard handling.
+- `fad5a83750a677fc4b6138aed352462ee50a87ed` — standalone tray lifecycle with
+  explicit Quit, actionable failures, and metadata-only diagnostics.
 
 ### Verification evidence
 
@@ -166,6 +168,8 @@ agent actions, persistence, or broader automation.
   dependency consistency, and CLI help passed.
 - Clipboard slice: 82 unit tests and Ruff lint/format passed. The project owner
   confirmed a live clipboard-to-summary run on macOS.
+- Tray slice: 104 unit tests and Ruff lint/format passed, including checks
+  that tray mode leaves the clipboard and inference path idle.
 - Pending: desktop clipboard/UI/Win32 behavior and interactive target-class Windows testing.
 
 ### Corrective, completion, or rollback commits
@@ -213,6 +217,8 @@ replaceable boundaries, and supports the low-resource target.
   orchestration flow connecting core contracts to Ollama.
 - `0a4bfcc00dad469c3a0ffed201af4dea90c33d14` — wired the approved `pyperclip`
   dependency into the source-mode CLI.
+- `fad5a83750a677fc4b6138aed352462ee50a87ed` — standalone tray mode using
+  the approved `pystray` and Pillow stack.
 
 ### Verification evidence
 
@@ -220,6 +226,8 @@ replaceable boundaries, and supports the low-resource target.
   compileall, dependency consistency, and CLI help passed.
 - Live macOS CLI generation passed with local Ollama and `qwen2.5:1.5b`.
   The suite reached 82 unit tests, including clipboard coverage.
+- Tray slice: 104 unit tests passed, including mocked backend startup,
+  shutdown, and failure handling. Interactive Windows tray testing is pending.
 - Pending: UI/Win32 integration, Windows build, and physical 8 GB acceptance.
 
 ### Corrective, completion, or rollback commits
@@ -263,10 +271,14 @@ evidence and must not be deferred until release.
   package, configuration, core contracts, and unit-test foundation.
 - `8ea79db2b1a5595cc5e7e4ad7e276aa9b5c6592b` — source-mode local request
   flow that remains independent of future Windows adapters.
+- `fad5a83750a677fc4b6138aed352462ee50a87ed` — macOS tray development support
+  with accessory activation and main-thread icon visibility.
 
 ### Verification evidence
 
 - macOS/Python 3.12: platform-neutral package, tests, and CLI checks passed.
+- The project owner confirmed the tooltip and Quit with accessory mode enabled
+  explicitly on macOS. Unit tests cover enabling it at startup.
 - Pending: dedicated `platform/dev` adapter, Windows CI/VM, interactive Windows,
   PyInstaller build, and target-device evidence.
 

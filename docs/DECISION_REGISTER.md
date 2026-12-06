@@ -118,6 +118,51 @@ Why the decision was made.
 
 ## Registered Decisions
 
+## XP-INPUT-001 — On-Demand Screenshot and Voice Inputs
+
+- **Decision status:** Proposed
+- **Decision date:** 2026-12-06
+- **Category:** Input UX, privacy, platform integration, and resource use
+- **Approval evidence:** Project owner requested both features and confirmed one local model as the research direction. Stage placement and runtime selection remain proposed.
+- **Canonical source:** `docs/MASTER_BLUEPRINT.md` — “Proposed Post-MVP Inputs”
+- **Related plan:** `docs/MASTER_BLUEPRINT.md` §9.1, pending a post-MVP execution plan
+- **Affected areas:** Windows capture/hotkeys, microphone, local multimodal inference, worker, and UI
+- **Implementation status:** Pending
+- **Verification status:** Pending
+
+### Decision
+
+Research one on-device multimodal model for text, one-shot screenshot analysis,
+and a separate voice shortcut after Phase 1. Keep independent OCR and
+speech-to-text tools out of the default stack. Use explicit activation,
+temporary input in memory, and review before running a request. Recommend
+Stage 2 after its permission foundation. The Windows hardware spike is a TODO.
+
+### Rationale
+
+One shared model could extend the tray workflow with fewer runtime dependencies.
+Measure privacy, packaging, and resource costs on target Windows hardware
+before committing to a runtime.
+
+### Alternatives considered
+
+- Separate OCR and speech engines — optional, per-feature fallbacks only if
+  measurements justify them.
+- Always-on listening or capture — conflicts with explicit invocation.
+- Cloud OCR or speech — conflicts with local processing for these inputs.
+
+### Implementation commits
+
+- `Pending`
+
+### Verification evidence
+
+- `Pending`
+
+### Corrective, completion, or rollback commits
+
+- `None`
+
 ## S1-FP-001 — Stage 1 First Principles
 
 - **Decision status:** Locked

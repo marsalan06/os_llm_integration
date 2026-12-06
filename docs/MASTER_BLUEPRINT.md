@@ -361,6 +361,76 @@ Every future PowerShell or file-write capability must pass through this gate.
 - Reliability, performance, edge cases
 - Broader action set under the same safety model
 
+### 9.1 Proposed Post-MVP Inputs
+
+The project owner requested screenshot analysis and a voice shortcut. The
+recommended placement is Stage 2, after Phase 1 acceptance and the permission
+foundation. The placement and runtime choices are proposed under
+`XP-INPUT-001`. Both inputs use the same compact panel.
+
+**Research TODO — one local multimodal model**
+
+- Preferred direction: run one on-device model that accepts text, images,
+  and audio. Reuse it across clipboard, screenshot, and voice requests.
+  Avoid adding separate OCR or speech-to-text tools or background services
+  by default. The current text pipeline remains the Phase 1 baseline.
+- Start the spike with Gemma 4 E2B as a candidate. Verify that the exact
+  Windows runtime and quantized build accept both image and audio input
+  offline. Measure peak system RAM, CPU/iGPU load, cold/warm latency, and
+  UI responsiveness on a physical 8 GB PC. Check clipboard output quality,
+  small screenshot text, visual context, and Urdu-English commands.
+  [Gemma 4 model variants](https://ollama.com/library/gemma4)
+  and [llama.cpp multimodal support](https://github.com/ggml-org/llama.cpp/blob/master/docs/multimodal.md)
+- If one modality falls short, document the measured gap before proposing
+  an optional per-feature fallback or leaving that feature disabled. Keep
+  model/runtime selection and implementation pending until the spike is
+  reviewed. Test 4 GB separately before claiming support.
+
+**Screenshot analysis**
+
+- A configurable shortcut opens a Windows picker. The first release captures
+  one user-selected window, closes the capture session, and previews the image
+  before analysis. Cancel discards it. Region selection can follow once window
+  capture works across monitors and DPI settings. The
+  [Windows capture API](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture)
+  provides a system picker and capture indication.
+- Send the previewed image to the shared local model for text and visual
+  interpretation. Treat screenshot content as untrusted input. If the
+  model cannot read the image reliably, report that and offer another capture.
+
+**Voice shortcut**
+
+- A separate configurable chord starts a short recording. The same chord or
+  an on-screen Stop ends it. Show when the mic is active and provide Cancel
+  and an automatic time limit. The existing Win32 hotkey reports a press, so
+  hold-to-talk release detection would need separate input integration.
+  [Windows hotkey messages](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-hotkey)
+- Use the shared local model to transcribe the audio and show editable text.
+  Start with spoken prompts and
+  existing read-only text actions, such as “summarize the copied text.”
+  Require an explicit Run after review. Voice must follow the same permission
+  and confirmation flow for future system actions. A wake word and combined
+  voice-plus-screenshot requests are outside this first release.
+- Handle silence, denied microphone access, and unavailable devices with
+  clear feedback. Language support depends on the single-model benchmark.
+
+**Shared acceptance**
+
+- Capture begins only from explicit user input. Keep one active request across
+  clipboard, screenshot, and voice. Cancelling, locking the session, or
+  quitting releases capture resources and discards the data.
+- Keep pixels, audio, and transcripts in memory for the active request.
+  Exclude them from logs, telemetry, and persisted history. Use local models
+  only, and cap image size and recording duration.
+- Unit-test routing, cancellation, busy rejection, timeouts, cleanup, and
+  zero model calls on denied, blank, or invalid input. Test that text in an
+  image is data and that a transcript cannot execute an action by itself.
+- Test the packaged Windows build as a standard user, with the network off
+  after prerequisites are installed. Cover multi-monitor scaling, protected
+  or empty frames, microphone permissions, and noisy speech. On a physical
+  8 GB PC, compare latency, peak RAM, and responsiveness against the clipboard
+  baseline. Keep both features optional and off by default until they pass.
+
 ---
 
 ## 10. Key Risks & Pitfalls (Must Cover)

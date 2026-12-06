@@ -1,6 +1,6 @@
 # OS-Layer AI Decision Register
 
-**Updated:** 6 December 2026
+**Updated:** 7 December 2026
 **Purpose:** Canonical ledger for approved project decisions, their lifecycle,
 verification state, and associated implementation commits.
 
@@ -206,6 +206,10 @@ agent actions, persistence, or broader automation.
   the source-mode CLI, with empty and unavailable clipboard handling.
 - `fad5a83750a677fc4b6138aed352462ee50a87ed` — standalone tray lifecycle with
   explicit Quit, actionable failures, and metadata-only diagnostics.
+- `a8e39aa7182b52d52192adef478e2f466a6716b2` — explicit desktop capture,
+  native hotkey/mutex adapters, safe settings recovery, and a single worker slot.
+- `5156e2168e43428bff898cabb59211a2c5e16fd1` — local-only model enforcement
+  and the clipboard desktop flow with one window and explicit Copy.
 
 ### Verification evidence
 
@@ -215,6 +219,8 @@ agent actions, persistence, or broader automation.
   confirmed a live clipboard-to-summary run on macOS.
 - Tray slice: 104 unit tests and Ruff lint/format passed, including checks
   that tray mode leaves the clipboard and inference path idle.
+- Desktop closeout: 184 unit tests and Ruff lint/format passed. A live macOS
+  run with synthetic input showed a local Ollama response and closed cleanly.
 - Pending: desktop clipboard/UI/Win32 behavior and interactive target-class Windows testing.
 
 ### Corrective, completion, or rollback commits
@@ -264,6 +270,14 @@ replaceable boundaries, and supports the low-resource target.
   dependency into the source-mode CLI.
 - `fad5a83750a677fc4b6138aed352462ee50a87ed` — standalone tray mode using
   the approved `pystray` and Pillow stack.
+- `a8e39aa7182b52d52192adef478e2f466a6716b2` — Windows adapters, desktop
+  settings, and bounded worker lifecycle.
+- `2bc942d183792b7a17571a2d93d871993b96b222` — Windows `pystray` and macOS
+  AppKit menu integration for the desktop host.
+- `5156e2168e43428bff898cabb59211a2c5e16fd1` — Tk/TTK desktop UI and
+  Ollama model verification, status, and idle unload.
+- `703cb14ab94726eef34c925d0f77095b8b2d802e` — windowed launcher,
+  PyInstaller onedir spec, and Windows CI workflow.
 
 ### Verification evidence
 
@@ -273,6 +287,8 @@ replaceable boundaries, and supports the low-resource target.
   The suite reached 82 unit tests, including clipboard coverage.
 - Tray slice: 104 unit tests passed, including mocked backend startup,
   shutdown, and failure handling. Interactive Windows tray testing is pending.
+- Desktop closeout: 184 unit tests and Ruff lint/format passed. Workflow YAML
+  and PyInstaller spec syntax were checked locally.
 - Pending: UI/Win32 integration, Windows build, and physical 8 GB acceptance.
 
 ### Corrective, completion, or rollback commits
@@ -318,14 +334,23 @@ evidence and must not be deferred until release.
   flow that remains independent of future Windows adapters.
 - `fad5a83750a677fc4b6138aed352462ee50a87ed` — macOS tray development support
   with accessory activation and main-thread icon visibility.
+- `a8e39aa7182b52d52192adef478e2f466a6716b2` — isolated macOS development
+  trigger and paths alongside Windows adapters.
+- `2bc942d183792b7a17571a2d93d871993b96b222` — native macOS menu-bar adapter.
+- `5156e2168e43428bff898cabb59211a2c5e16fd1` — tray-first macOS development
+  launch with the same local desktop workflow.
+- `703cb14ab94726eef34c925d0f77095b8b2d802e` — Windows CI build and
+  packaging workflow for future native verification.
 
 ### Verification evidence
 
 - macOS/Python 3.12: platform-neutral package, tests, and CLI checks passed.
 - The project owner confirmed the tooltip and Quit with accessory mode enabled
   explicitly on macOS. Unit tests cover enabling it at startup.
-- Pending: dedicated `platform/dev` adapter, Windows CI/VM, interactive Windows,
-  PyInstaller build, and target-device evidence.
+- Native macOS smoke checks passed for live local generation with synthetic
+  input, single-window layout, and tray Control/Quit with hidden startup.
+- Pending: Windows CI/VM, interactive Windows, PyInstaller build, and
+  target-device evidence.
 
 ### Corrective, completion, or rollback commits
 

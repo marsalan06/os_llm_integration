@@ -5,11 +5,13 @@ from oslayer.core.desktop_file_read import FileReadEvent
 from oslayer.core.file_read import FileReadCode, FileReadPreview, FileReadResult, FileReadService
 from oslayer.platform.dev.file_read import DevFileAdapter
 from oslayer.ui.file_read_panel import FileReadPanel
+from oslayer.ui.orb import OrbState
 
 
 def test_deadlines_and_cancellation_keep_controls_and_text_consistent(monkeypatch):
     scheduled = []
     outcomes = []
+    states = []
     buttons = {}
     inserted = []
     clock = SimpleNamespace(now=100)
@@ -34,24 +36,44 @@ def test_deadlines_and_cancellation_keep_controls_and_text_consistent(monkeypatc
 
         def pack(self, **kwargs): ...
         def pack_forget(self): ...
+        def bind(self, *args, **kwargs): ...
+        def winfo_reqwidth(self):
+            return 108
+
+        def grid(self, **options):
+            self.position = options
+
         def delete(self, *_): ...
         def yview(self, *_): ...
         def set(self, *_): ...
 
-    ttk = SimpleNamespace(Frame=Widget, Label=Widget, Button=Widget, Scrollbar=Widget)
-    monkeypatch.setitem(sys.modules, "tkinter", SimpleNamespace(Text=Widget, ttk=ttk))
+    class Variable:
+        def __init__(self, **options): ...
+
+        def set(self, value):
+            self.value = value
+
+    ttk = SimpleNamespace(Frame=Widget, Label=Widget, Button=Widget, Scrollbar=Widget, Entry=Widget)
+    monkeypatch.setitem(
+        sys.modules, "tkinter", SimpleNamespace(Text=Widget, StringVar=Variable, ttk=ttk)
+    )
     panel = FileReadPanel(
         None,
         decide=lambda *args: outcomes.append(args),
         cancel=outcomes.append,
         close=outcomes.clear,
-        status=outcomes.append,
+        status=lambda message, state: (outcomes.append(message), states.append(state)),
         clock=lambda: clock.now,
         allow_folder=lambda token: outcomes.append((token, "folder")),
     )
+    panel._fit_controls(430)
+    assert [widget.position["row"] for widget in panel._controls] == [0, 0, 1, 1, 2]
+    panel._fit_controls(620)
+    assert all(widget.position["row"] == 0 for widget in panel._controls)
     panel.begin(1)
     panel.render(FileReadEvent(1, "preview", preview=FileReadPreview("1", "/notes.txt", 160)))
     assert buttons["Allow once"].options["state"] == "normal"
+    assert states[-1] is OrbState.APPROVAL
     delay, expire = scheduled.pop()
     assert delay == 60_000
     clock.now = 160
@@ -69,6 +91,7 @@ def test_deadlines_and_cancellation_keep_controls_and_text_consistent(monkeypatc
     clock.now = 165
     timed_out()
     assert outcomes[-1] == "Timed out. Waiting for the file operation to finish."
+    assert states[-1] is OrbState.ERROR
     assert buttons["Cancel"].options["state"] == "disabled"
     panel.hide()
     success = FileReadResult(FileReadCode.SUCCESS, "Read", "private text")
@@ -86,6 +109,7 @@ def test_deadlines_and_cancellation_keep_controls_and_text_consistent(monkeypatc
     panel.history_failed(4, "Activity history could not be saved.")
     assert inserted == ["private text"]
     assert outcomes[-1] == "Read"
+    assert states[-1] is OrbState.RESULT
     assert panel._history_notice.options["text"] == "Activity history could not be saved."
 
     panel.begin(5)
@@ -101,7 +125,8 @@ def test_deadlines_and_cancellation_keep_controls_and_text_consistent(monkeypatc
             ),
         )
     )
-    assert "/shared" in panel._scope.options["text"]
+    assert panel._path_value.value == "/shared/notes.txt"
+    assert panel._folder_value.value == "/shared"
     buttons["Allow for this folder"].options["command"]()
     assert outcomes[-1] == (5, "folder")
     assert buttons["Allow once"].options["state"] == "disabled"

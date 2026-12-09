@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from oslayer.core.action_history import ActionEntry, HistoryEvent
+from oslayer.ui.style import THEME
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -21,6 +22,7 @@ class ActivityPanel:
         clear: Callable[[int], None],
         confirm: Callable[[], bool],
     ) -> None:
+        import tkinter as tk
         from tkinter import ttk
 
         self._load = load
@@ -30,7 +32,9 @@ class ActivityPanel:
         self._pending = False
         self._refresh_needed = False
         self._visible = False
-        self._frame = ttk.Frame(parent, padding=(14, 0, 14, 10))
+        self._frame = ttk.Frame(
+            parent, padding=(THEME.panel_padding, 0, THEME.panel_padding, THEME.gap)
+        )
         row = ttk.Frame(self._frame)
         row.pack(fill="x", pady=(0, 6))
         self._refresh = ttk.Button(row, text="Refresh", command=self.refresh)
@@ -43,16 +47,38 @@ class ActivityPanel:
         table = ttk.Frame(self._frame)
         table.pack(fill="both", expand=True)
         columns = ("time", "action", "target", "approval", "outcome")
+        widths = (125, 64, 170, 76, 68)
         self._rows = ttk.Treeview(table, columns=columns, show="headings", selectmode="browse")
-        for name, width in zip(columns, (125, 70, 215, 85, 95), strict=True):
+        for name, width in zip(columns, widths, strict=True):
             self._rows.heading(name, text=name.title())
-            self._rows.column(name, width=width, minwidth=45, stretch=False)
+            self._rows.column(name, width=width, minwidth=54, stretch=False)
+        # A selected row shows its full path below the table, so the target can
+        # yield space to the approval and outcome columns at small window sizes.
+        fixed_width = sum(widths) - widths[2] + 2
+        self._rows.bind(
+            "<Configure>",
+            lambda event: self._rows.column("target", width=max(54, event.width - fixed_width)),
+            add="+",
+        )
         vertical = ttk.Scrollbar(table, orient="vertical", command=self._rows.yview)
         horizontal = ttk.Scrollbar(table, orient="horizontal", command=self._rows.xview)
         self._rows.configure(yscrollcommand=vertical.set, xscrollcommand=horizontal.set)
         vertical.pack(side="right", fill="y")
         horizontal.pack(side="bottom", fill="x")
         self._rows.pack(fill="both", expand=True)
+        self._rows.tag_configure("stripe", background=THEME.inset)
+        self._target = tk.StringVar(master=self._frame)
+        detail = ttk.Frame(self._frame)
+        detail.pack(side="bottom", fill="x", pady=(THEME.gap, 0), before=table)
+        ttk.Label(detail, text="Target", style="Muted.TLabel").pack(
+            side="left", padx=(0, THEME.gap)
+        )
+        ttk.Entry(detail, textvariable=self._target, state="readonly").pack(fill="x", expand=True)
+        self._rows.bind("<<TreeviewSelect>>", self._show_target, add="+")
+
+    def _show_target(self, _event=None) -> None:
+        selected = self._rows.selection()
+        self._target.set(self._rows.set(selected[0], "target") if selected else "")
 
     def show(self) -> None:
         self._visible = True
@@ -110,11 +136,13 @@ class ActivityPanel:
 
     def _display(self, entries: tuple[ActionEntry, ...]) -> None:
         self._rows.delete(*self._rows.get_children())
-        for entry in entries:
+        self._target.set("")
+        for index, entry in enumerate(entries):
             stamp = datetime.fromtimestamp(entry.occurred_at).strftime("%Y-%m-%d %H:%M")
             self._rows.insert(
                 "",
                 "end",
+                tags=("stripe",) if index % 2 else (),
                 values=(
                     stamp,
                     entry.action.replace("_", " ").capitalize(),

@@ -256,3 +256,89 @@ Select a `.txt` file from a subfolder and verify it still asks for approval.
 Open **Settings → Folder permissions**, select the folder, and click **Revoke**.
 Selecting a file directly in that folder now prompts for approval again.
 Repeat these checks on Windows VDI after the native path tests pass.
+
+## 7. Amber Glass Desktop Theme
+
+The project owner selected Amber Glass as the design direction for the four
+existing screens. Use the saved mockups as visual references:
+[Response](design/amber-glass/response.png),
+[Read file](design/amber-glass/read-file.png),
+[Activity](design/amber-glass/activity.png), and
+[Settings](design/amber-glass/settings.png). Use the existing Tk/TTK app and
+its one-window, tray-first interaction. The mockups are documentation assets.
+
+### A. Shared Theme and Window Shell
+
+- **`src/oslayer/ui/style.py`:** Keep `configure_theme` as the single entry point.
+  Define one immutable theme with semantic colors, fonts, spacing, control
+  sizes, and status colors. Register Tk named fonts and TTK styles once per
+  root. Use the same tokens for classic Tk widgets through a shared function
+  that supplies text widget options. Use platform UI fonts with a Tk default
+  fallback and preserve Tk scaling. Put button, navigation, text field, combo
+  box, checkbox, table, scrollbar, selection, disabled, and focus states here.
+  Panels select styles by role. They share the palette and spacing values.
+- **Initial palette targets:** canvas `#0F111B`, surface `#1A1D2E`, input and
+  table surface `#22263A`, main text `#F3F1F7`, muted text `#B6B9CF`, violet rim
+  `#7775E9`, amber `#FFC356`, focus `#ADA8FF`, and error `#FF8794`. Use opaque
+  slate surfaces and a thin rim to suggest glass while keeping text contrast
+  consistent. Keep native window controls. Tune these values after comparing
+  Mac and Windows screen captures.
+- **`src/oslayer/ui/app.py`:** Build one shared header with the small Orb,
+  OS-Layer AI title, and existing **Response / Settings / Read file / Activity**
+  navigation. Use the theme's selected, hover, and focus styles. Preserve the
+  tray-first startup and use the same Tk root for every view. Let the header
+  wrap to two rows below 560 logical pixels of content width. Size the workspace
+  for the active screen, keep it centered at large sizes, and let taller forms
+  scroll within the window when needed. Keep the response panel compact.
+- **Acceptance:** `tests/test_ui_style.py` checks named widget styles and state
+  colors, normal text contrast of at least 4.5:1, and shell layout at narrow,
+  normal, and wide sizes. Extend `tests/test_ui_app.py` for shared navigation,
+  one-root reuse, hidden startup, and Close/Quit behavior. Inspect the frame
+  with minimum-size and maximized windows on both platforms.
+
+### B. Orb Asset and States
+
+- **`src/oslayer/ui/orb.py`:** Replace the status-only label with a small
+  smoke-glass Orb and an accessible text status. Use typed visual states
+  **Ready**, **Working**, **Awaiting approval**, **Result**, and **Error**.
+  `ui/app.py` maps desktop events to these states. `ui/file_read_panel.py`
+  sends explicit states for checking, awaiting approval, reading, and outcome.
+  Keep state selection independent of the wording of status messages.
+- Use a small transparent runtime PNG and cache images for the supported display
+  scales using existing Pillow support. Draw the warm core and violet rim from
+  the approved direction. If the Working state animates, use one local Tk
+  timer capped at 12 frames per second, with a static indicator for reduced
+  motion. Set `OSLAYER_REDUCE_MOTION=1` before launch for the static indicator.
+  Stop drawing updates when leaving Working, hiding the window, or
+  shutting down. Keep written labels visible for all states.
+- **`src/oslayer/ui/assets/amber-orb.png`, `pyproject.toml`, and
+  `packaging/oslayer.spec`:** Produce a standalone transparent icon-sized
+  asset based on the reference. Load it via `importlib.resources`, declare it
+  as package data, and collect it into the Windows bundle. Provide a simple
+  drawn status dot with the same text label if the resource cannot load.
+- **Acceptance:** `tests/test_orb.py` covers each state, scheduling one active
+  timer, stopping it on state change or hide, static behavior, and fallback
+  when the resource is unavailable. Verify the Orb in source mode and from
+  the packaged Windows `.exe`. Check its readability at 100%, 150%, and 200%
+  display scaling.
+
+### C. Apply the Theme to the Four Screens
+
+| File | Exact visual change | Acceptance |
+|---|---|---|
+| `src/oslayer/ui/response_panel.py` | Inset dark answer area using the shared text styles. Give **Copy** the primary style and **Close** the secondary style. Keep text selection and scrolling. | `tests/test_response_panel.py` covers selection and the existing Copy/Close behavior. Verify a short answer stays compact and long text scrolls. |
+| `src/oslayer/ui/file_read_panel.py` | Use an inset full-path area, the shared status styles, and a wrapped action row. Style **Allow once** as primary. Keep **Allow for this folder**, **Deny**, **Cancel**, and **Close** readable. Preserve the folder scope and approval expiry feedback. | `tests/test_file_read_panel.py` covers approval, disabled controls, timeout, and late-result handling. Verify long paths wrap or scroll and all action buttons remain reachable at the minimum window width. |
+| `src/oslayer/ui/activity_panel.py` | Apply the shared table styles for headers, row striping, focus, and selection. Style **Refresh** and **Clear history**, and keep the five existing columns. | Extend the panel checks in `tests/test_action_history.py` for row rendering, focus and scroll access to the full target, and confirmation before clearing. |
+| `src/oslayer/ui/settings_panel.py` | Align fields and labels with shared form padding. Style model and action selectors, the disabled Custom instruction field, Save, and the session folder permission selector and Revoke. Retain the full selected folder path. | `tests/test_settings_panel.py` covers input states and revocation. Verify the long form remains reachable at small sizes and high DPI. |
+
+### D. Rollout and Regressions
+
+Implement A, B, and C as reviewable slices that can each be reverted. Review
+Mac development screenshots first, then repeat at Windows VDI display scales
+and in the packaged build. Exercise hotkey response, file approval and denial,
+Activity and Clear history, model settings, folder revocation, and closing or
+quitting mid-request. Check keyboard navigation, visible focus, and long
+paths. Measure idle responsiveness and resource use against the existing UI
+on the 8 GB target. Keep answers and pending approvals visible until the user
+acts. The planned change is presentation only and requires no config or
+Activity database migration.

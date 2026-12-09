@@ -122,11 +122,20 @@ def activity_widgets(monkeypatch):
     controls = {}
     rows = []
 
+    class Variable:
+        value = ""
+
+        def __init__(self, **kwargs): ...
+        def set(self, value):
+            self.value = value
+
     class Widget:
         def __init__(self, master, **kwargs):
             self.master = master
             self.options = kwargs
-            if "text" in kwargs:
+            self.bindings = {}
+            self.columns = {}
+            if "command" in kwargs and "text" in kwargs:
                 controls[kwargs["text"]] = kwargs["command"]
 
         def pack(self, **kwargs): ...
@@ -135,23 +144,33 @@ def activity_widgets(monkeypatch):
             self.options.update(kwargs)
 
         def heading(self, *args, **kwargs): ...
-        def column(self, *args, **kwargs): ...
+        def column(self, name, **kwargs):
+            self.columns.setdefault(name, {}).update(kwargs)
         def yview(self, *args): ...
         def xview(self, *args): ...
-        def set(self, *args): ...
+        def set(self, item, column):
+            assert column == "target"
+            return rows[item][2]
+
+        def bind(self, event, callback, **kwargs):
+            self.bindings[event] = callback
+        def tag_configure(self, *args, **kwargs): ...
+        def selection(self):
+            return (0,) if rows else ()
+
         def get_children(self):
             return tuple(range(len(rows)))
 
         def delete(self, *args):
             rows.clear()
 
-        def insert(self, parent, index, *, values):
+        def insert(self, parent, index, *, values, tags=()):
             rows.append(values)
 
     ttk = SimpleNamespace(
-        Frame=Widget, Button=Widget, Label=Widget, Treeview=Widget, Scrollbar=Widget
+        Frame=Widget, Button=Widget, Label=Widget, Treeview=Widget, Scrollbar=Widget, Entry=Widget
     )
-    monkeypatch.setitem(sys.modules, "tkinter", SimpleNamespace(ttk=ttk))
+    monkeypatch.setitem(sys.modules, "tkinter", SimpleNamespace(ttk=ttk, StringVar=Variable))
     return controls, rows
 
 
@@ -164,8 +183,13 @@ def test_activity_panel_confirms_clear_and_preserves_rows_if_clear_fails(activit
     )
     panel.show()
     assert loads == [1]
+    panel._rows.bindings["<Configure>"](SimpleNamespace(width=404))
+    assert panel._rows.columns["target"]["width"] == 69
+    assert panel._rows.columns["approval"]["width"] == 76
     panel.render(HistoryEvent("recent", 1, (entry("test"),)))
     assert rows[0][1:] == ("Read file", "/private/notes.txt", "Allow once", "Success")
+    panel._show_target()
+    assert panel._target.value == "/private/notes.txt"
     controls["Clear history"]()
     assert clears == [] and len(rows) == 1
     controls["Clear history"]()

@@ -16,10 +16,18 @@ from oslayer.core.file_read import FileReadService
 from oslayer.platform.base import DesktopPlatformError, Trigger
 from oslayer.ui.activity_panel import ActivityPanel
 from oslayer.ui.file_read_panel import FileReadPanel
-from oslayer.ui.orb import Orb
+from oslayer.ui.orb import Orb, OrbState
 from oslayer.ui.response_panel import ResponsePanel
 from oslayer.ui.settings_panel import SettingsPanel
-from oslayer.ui.style import configure_theme, workspace_bounds
+from oslayer.ui.style import (
+    PRIMARY_BUTTON,
+    SELECTED_TAB,
+    TAB_BUTTON,
+    THEME,
+    configure_theme,
+    stack_navigation,
+    workspace_bounds,
+)
 from oslayer.ui.tray import MacDesktopTray, WindowsDesktopTray
 from oslayer.utils.logging import log_event
 
@@ -155,13 +163,19 @@ def run_desktop(
     file_panel: FileReadPanel | None = None
     activity_panel: ActivityPanel | None = None
     activity_open = False
+    orb_states = {
+        AppState.IDLE: OrbState.READY,
+        AppState.THINKING: OrbState.WORKING,
+        AppState.RESULT: OrbState.RESULT,
+        AppState.ERROR: OrbState.ERROR,
+    }
 
     def hide_activity() -> None:
         nonlocal activity_open
         if activity_open and activity_panel is not None:
             activity_open = False
             activity_panel.hide()
-            activity_button.configure(style="TButton")
+            activity_button.configure(style=TAB_BUTTON)
 
     def open_activity() -> None:
         nonlocal activity_open, settings_open
@@ -171,9 +185,9 @@ def run_desktop(
         settings_open = False
         settings.hide()
         response.hide()
-        response_button.configure(style="TButton")
-        settings_button.configure(style="TButton")
-        activity_button.configure(style="Selected.TButton")
+        response_button.configure(style=TAB_BUTTON)
+        settings_button.configure(style=TAB_BUTTON)
+        activity_button.configure(style=SELECTED_TAB)
         activity_open = True
         activity_panel.show()
         root.after_idle(layout_workspace)
@@ -203,10 +217,10 @@ def run_desktop(
         if file_open and file_panel is not None:
             file_open = False
             file_panel.hide()
-            file_button.configure(style="TButton")
+            file_button.configure(style=TAB_BUTTON)
             if file_token is not None and session.file_read is not None:
                 session.file_read.cancel(file_token)
-            orb.render(ready_message())
+            orb.render(ready_message(), OrbState.READY)
 
     def close_window() -> None:
         if file_open or activity_open:
@@ -214,7 +228,7 @@ def run_desktop(
         root.withdraw()
 
     def open_file() -> None:
-        nonlocal file_open, settings_open, file_token
+        nonlocal file_open, settings_open, file_token, state
         reader = session.file_read
         if file_panel is None or reader is None:
             return
@@ -228,9 +242,10 @@ def run_desktop(
         settings_open = False
         settings.hide()
         response.close()
-        settings_button.configure(style="TButton")
-        response_button.configure(style="TButton")
-        file_button.configure(style="Selected.TButton", state="disabled")
+        state = AppState.IDLE
+        settings_button.configure(style=TAB_BUTTON)
+        response_button.configure(style=TAB_BUTTON)
+        file_button.configure(style=SELECTED_TAB, state="disabled")
         file_panel.begin(token)
         root.after_idle(layout_workspace)
         path = ""
@@ -267,8 +282,8 @@ def run_desktop(
         settings.show(config, instruction)
         settings_open = True
         response.hide()
-        settings_button.configure(style="Selected.TButton")
-        response_button.configure(style="TButton")
+        settings_button.configure(style=SELECTED_TAB)
+        response_button.configure(style=TAB_BUTTON)
         refresh_models()
         root.after_idle(layout_workspace)
 
@@ -279,8 +294,8 @@ def run_desktop(
         hide_activity()
         settings.hide()
         response.show()
-        response_button.configure(style="Selected.TButton")
-        settings_button.configure(style="TButton")
+        response_button.configure(style=SELECTED_TAB)
+        settings_button.configure(style=TAB_BUTTON)
         root.after_idle(layout_workspace)
 
     def refresh_models() -> None:
@@ -303,7 +318,7 @@ def run_desktop(
         nonlocal state
         response.close()
         state = AppState.IDLE
-        orb.render(ready_message())
+        orb.render(ready_message(), OrbState.READY)
         if tray:
             tray.status(idle_tray_status())
         if not development:
@@ -347,7 +362,7 @@ def run_desktop(
             previous, trigger = trigger, replacement
             if startup_shortcut_error:
                 startup_shortcut_error = ""
-                orb.render(ready_message())
+                orb.render(ready_message(), OrbState.READY)
                 if tray:
                     tray.status(idle_tray_status())
             if previous:
@@ -405,7 +420,12 @@ def run_desktop(
                 if file_open or activity_open:
                     close_settings()
                 response.close()
-            orb.render(ready_message() if state is AppState.IDLE else event.message)
+            visual_state = (
+                OrbState.ERROR
+                if state is AppState.IDLE and startup_shortcut_error
+                else orb_states[state]
+            )
+            orb.render(ready_message() if state is AppState.IDLE else event.message, visual_state)
             if state is not AppState.IDLE:
                 show_window()
             if event.answer is not None:
@@ -424,7 +444,7 @@ def run_desktop(
 
     def show_render_error() -> None:
         show_window()
-        orb.render("Could not update the desktop view. Try again or use Quit.")
+        orb.render("Could not update the desktop view. Try again or use Quit.", OrbState.ERROR)
 
     events = EventDrain(root.after, render, show_render_error)
 
@@ -436,9 +456,17 @@ def run_desktop(
         configure_theme(root)
         root.geometry("580x460")
         root.minsize(490, 450)
-        workspace = ttk.Frame(root, style="Workspace.TFrame")
+        workspace = tk.Frame(
+            root,
+            background=THEME.surface,
+            highlightthickness=1,
+            highlightbackground=THEME.rim,
+            highlightcolor=THEME.rim,
+        )
+        stacked: bool | None = None
 
         def layout_workspace(width: int | None = None, height: int | None = None) -> None:
+            nonlocal stacked
             if closing:
                 return
             # Size for the active view. A just-hidden frame can retain its
@@ -446,9 +474,9 @@ def run_desktop(
             requested_height = (
                 430
                 if settings_open or file_open or activity_open
-                else 290
+                else 330
                 if state is AppState.RESULT
-                else 164
+                else 190
             )
             top, content_width, content_height = workspace_bounds(
                 width or root.winfo_width(),
@@ -456,30 +484,55 @@ def run_desktop(
                 requested_height,
             )
             workspace.place(relx=0.5, y=top, anchor="n", width=content_width, height=content_height)
+            wrap_header = stack_navigation(content_width)
+            if stacked != wrap_header:
+                stacked = wrap_header
+                brand.grid(row=0, column=0, columnspan=2 if stacked else 1, sticky="w")
+                navigation.grid(
+                    row=1 if stacked else 0,
+                    column=0 if stacked else 1,
+                    columnspan=2 if stacked else 1,
+                    sticky="w" if stacked else "e",
+                )
+            orb.wrap_status(content_width)
 
         def resize_workspace(event) -> None:
             if event.widget is root:
                 layout_workspace(event.width, event.height)
 
-        layout_workspace(580, 460)
-        root.bind("<Configure>", resize_workspace, add="+")
-        controls = ttk.Frame(workspace, padding=(14, 12, 14, 4))
-        controls.pack(fill="x")
-        navigation = ttk.Frame(controls)
-        navigation.pack(side="left")
+        header = ttk.Frame(
+            workspace, padding=(THEME.panel_padding, THEME.gap, THEME.panel_padding, THEME.small)
+        )
+        header.pack(fill="x")
+        header.columnconfigure(1, weight=1)
+        brand = ttk.Frame(header)
+        navigation = ttk.Frame(header)
+        ttk.Separator(workspace).pack(fill="x", padx=THEME.panel_padding)
+        controls = ttk.Frame(
+            workspace, padding=(THEME.panel_padding, THEME.small, THEME.panel_padding, 0)
+        )
+        if development:
+            controls.pack(fill="x")
+        orb = Orb(brand, workspace)
+        ttk.Label(brand, text="OS-Layer AI", style="Title.TLabel").pack(
+            side="left", padx=(THEME.gap, 0)
+        )
         response_button = ttk.Button(
-            navigation, text="Response", command=close_settings, style="Selected.TButton", width=0
+            navigation, text="Response", command=close_settings, style=SELECTED_TAB, width=0
         )
         response_button.pack(side="left")
-        settings_button = ttk.Button(navigation, text="Settings", command=open_settings, width=0)
+        settings_button = ttk.Button(
+            navigation, text="Settings", command=open_settings, style=TAB_BUTTON, width=0
+        )
         settings_button.pack(side="left", padx=(4, 0))
-        orb = Orb(workspace)
         body = ttk.Frame(workspace)
         body.pack(fill="both", expand=True)
         response = ResponsePanel(body, close_result)
         settings = SettingsPanel(body, save, refresh_models, file_service=file_service)
         if file_service is not None:
-            file_button = ttk.Button(navigation, text="Read file", command=open_file, width=0)
+            file_button = ttk.Button(
+                navigation, text="Read file", command=open_file, style=TAB_BUTTON, width=0
+            )
             file_button.pack(side="left", padx=(4, 0))
             file_panel = FileReadPanel(
                 body,
@@ -491,7 +544,7 @@ def run_desktop(
             )
         if action_history is not None:
             activity_button = ttk.Button(
-                navigation, text="Activity", command=open_activity, width=0
+                navigation, text="Activity", command=open_activity, style=TAB_BUTTON, width=0
             )
             activity_button.pack(side="left", padx=(4, 0))
             activity_panel = ActivityPanel(
@@ -506,6 +559,8 @@ def run_desktop(
             )
             log_event(_LOG, logging.WARNING, "desktop_settings_recovery_started")
         root.protocol("WM_DELETE_WINDOW", close_window)
+        layout_workspace(580, 460)
+        root.bind("<Configure>", resize_workspace, add="+")
     except tk.TclError as exc:
         root.destroy()
         raise DesktopPlatformError("Could not initialize the desktop controls.") from exc
@@ -532,7 +587,7 @@ def run_desktop(
                 controls,
                 text="Process copied text",
                 command=dev_trigger.activate,
-                style="Primary.TButton",
+                style=PRIMARY_BUTTON,
                 width=0,
             ).pack(side="right", padx=(4, 6))
         else:

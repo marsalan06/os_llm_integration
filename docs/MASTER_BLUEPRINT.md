@@ -348,6 +348,7 @@ this gate. See [post-MVP design and acceptance](#93-post-mvp-design-and-acceptan
 ### Stage 2
 - Proper installer
 - Settings UI
+- [Reusable Amber Glass desktop theme](PHASE2_EXECUTION_PLAN.md#7-amber-glass-desktop-theme)
 - Permission system foundation
 - In-panel approval, progress, and outcome with an action log
 - Read-only Activity view for recent action history in the existing window

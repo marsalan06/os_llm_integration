@@ -427,6 +427,10 @@ def test_desktop_controls_and_settings_save(
             pack=lambda **options: None,
             configure=lambda **options: None,
             place=lambda **options: None,
+            grid=lambda **options: None,
+            columnconfigure=lambda *args, **options: None,
+            bind=lambda *args, **options: None,
+            winfo_reqwidth=lambda: 80,
             winfo_reqheight=lambda: 300,
             pack_forget=lambda: None,
             insert=lambda _position, value: calls.append(("insert", value)),
@@ -441,12 +445,16 @@ def test_desktop_controls_and_settings_save(
         "tkinter",
         SimpleNamespace(
             Tk=Root,
+            Frame=widget,
+            StringVar=lambda **options: SimpleNamespace(set=lambda _value: None),
             Text=widget,
             ttk=SimpleNamespace(
                 Frame=widget,
                 Button=widget,
                 Label=widget,
+                Entry=widget,
                 Scrollbar=widget,
+                Separator=widget,
             ),
         ),
     )
@@ -458,7 +466,10 @@ def test_desktop_controls_and_settings_save(
     monkeypatch.setattr(
         app,
         "Orb",
-        lambda root: SimpleNamespace(render=calls.append),
+        lambda *_: SimpleNamespace(
+            render=lambda message, state=None: calls.append(message),
+            wrap_status=lambda width: None,
+        ),
     )
     monkeypatch.setattr(app, "ResponsePanel", make_response)
     monkeypatch.setattr(app, "_pick_text_file", pick)

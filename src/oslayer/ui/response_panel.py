@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from oslayer.ui.style import ACCENT, BORDER, CANVAS, INK, SELECTION
+from oslayer.ui.style import PRIMARY_BUTTON, THEME, text_options
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -37,37 +37,37 @@ class ResponsePanel:
         self._frame = ttk.Frame(parent)
         self._actions = ResponseActions(self._copy)
         text_area = ttk.Frame(self._frame)
-        text_area.pack(fill="both", expand=True, padx=14, pady=(2, 10))
+        text_area.pack(
+            fill="both", expand=True, padx=THEME.panel_padding, pady=(THEME.small, THEME.gap)
+        )
         self._body = tk.Text(
             text_area,
             width=40,
             height=7,
             wrap="word",
             state="disabled",
-            font="TkDefaultFont",
-            background=CANVAS,
-            foreground=INK,
-            selectbackground=SELECTION,
-            selectforeground=INK,
-            padx=10,
-            pady=10,
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground=BORDER,
-            highlightcolor=ACCENT,
+            takefocus=True,
+            **text_options(),
         )
         scroll = ttk.Scrollbar(text_area, orient="vertical", command=self._body.yview)
         self._body.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self._body.pack(side="left", fill="both", expand=True)
-        row = ttk.Frame(self._frame, padding=(14, 0, 14, 12))
-        row.pack(fill="x")
+        row = ttk.Frame(
+            self._frame, padding=(THEME.panel_padding, 0, THEME.panel_padding, THEME.gap)
+        )
+        row.pack(side="bottom", fill="x", before=text_area)
+        buttons = ttk.Frame(row)
+        buttons.pack(side="right")
         ttk.Button(
-            row, text="Copy", command=lambda: self._status.configure(text=self._actions.copy())
-        ).pack(side="left")
-        ttk.Button(row, text="Close", command=on_close).pack(side="left")
+            buttons,
+            text="Copy",
+            style=PRIMARY_BUTTON,
+            command=lambda: self._status.configure(text=self._actions.copy()),
+        ).pack(side="left", padx=(0, THEME.small))
+        ttk.Button(buttons, text="Close", command=on_close).pack(side="left")
         self._status = ttk.Label(row)
-        self._status.pack(side="left", padx=8)
+        self._status.pack(side="left")
 
     def present(self, answer: str) -> None:
         self._actions.answer = answer

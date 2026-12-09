@@ -118,6 +118,54 @@ Why the decision was made.
 
 ## Registered Decisions
 
+## XP-UI-001 — Shared Amber Glass Desktop Theme
+
+- **Decision status:** Proposed
+- **Decision date:** 2026-12-10
+- **Category:** Desktop design and shared UI architecture
+- **Approval evidence:** The project owner selected Amber Glass as the visual direction and requested a central theme plan for the four current screens.
+- **Canonical source:** `docs/MASTER_BLUEPRINT.md` — Stage 2 roadmap
+- **Related plan:** [Phase 2 Amber Glass desktop theme](PHASE2_EXECUTION_PLAN.md#7-amber-glass-desktop-theme)
+- **Affected areas:** Tk/TTK styles, window layout, Orb, Response, Read file, Activity, Settings, and runtime asset packaging
+- **Implementation status:** Pending
+- **Verification status:** Partial
+
+### Decision
+
+Use the Amber Glass mockups to guide a single shared theme in `ui/style.py`.
+Keep the existing tray-first Tk/TTK window. Use semantic colors and named
+styles across the four screens. Give the Orb a visual indicator and a text
+status. Treat implementation palette, sizing, and animation details as
+proposed until verified on Mac and Windows.
+
+### Rationale
+
+A central theme supports consistent controls, navigation, and accessibility
+while keeping the desktop dependency and resource footprint small.
+
+### Alternatives considered
+
+- Per-screen palettes and widget overrides, which make maintenance and visual
+  consistency harder.
+- A new desktop toolkit or a composited overlay, which adds implementation and
+  packaging work beyond the theme update.
+
+### Implementation commits
+
+- `Pending`
+
+### Verification evidence
+
+- The working tree has the theme and Orb. The automated suite and a live Mac
+  Tk check covered the four views, minimum and wide layouts, response
+  selection and Copy, folder approval and revocation, and clearing Activity.
+  The Windows VDI display scales, packaged build, and 8 GB resource check
+  remain open.
+
+### Corrective, completion, or rollback commits
+
+- `None`
+
 ## XP-ACT-001 — Approval and Execution for OS Actions
 
 - **Decision status:** Proposed

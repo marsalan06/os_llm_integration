@@ -67,15 +67,25 @@ def test_custom_instruction_editing_and_session_folder_revocation(monkeypatch):
         def grid(self, **_options): ...
 
         def columnconfigure(self, *_args, **_options): ...
+        def bind(self, *_args, **_options): ...
+        def create_window(self, *_args, **_options):
+            return 1
+
+        def yview(self, *_args): ...
+        def winfo_children(self):
+            return ()
 
     ttk = SimpleNamespace(
-        **dict.fromkeys(("Frame", "Combobox", "Button", "Entry", "Label", "Checkbutton"), Widget)
+        **dict.fromkeys(
+            ("Frame", "Combobox", "Button", "Entry", "Label", "Checkbutton", "Scrollbar"), Widget
+        )
     )
     monkeypatch.setitem(
         sys.modules,
         "tkinter",
         SimpleNamespace(
             ttk=ttk,
+            Canvas=Widget,
             StringVar=Variable,
             BooleanVar=Variable,
         ),

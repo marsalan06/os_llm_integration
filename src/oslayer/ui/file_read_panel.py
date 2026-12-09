@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 
 from oslayer.core.desktop_file_read import FileReadEvent
 from oslayer.core.file_read import FileReadCode
-from oslayer.ui.style import CANVAS, INK
+from oslayer.ui.orb import OrbState
+from oslayer.ui.style import PRIMARY_BUTTON, THEME, text_options
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -23,7 +24,7 @@ class FileReadPanel:
         decide: Callable[[int, bool], None],
         cancel: Callable[[int], None],
         close: Callable[[], None],
-        status: Callable[[str], None],
+        status: Callable[[str, OrbState], None],
         allow_folder: Callable[[int], None] | None = None,
         clock: Callable[[], float] = monotonic,
     ) -> None:
@@ -41,30 +42,48 @@ class FileReadPanel:
         self._cancel_requested = False
         self._awaiting_approval = False
         self._can_grant_folder = False
-        self._frame = ttk.Frame(parent, padding=(14, 0, 14, 10))
-        self._path = ttk.Label(self._frame, wraplength=400)
-        self._path.pack(fill="x", pady=(0, 6))
-        self._scope = ttk.Label(self._frame, wraplength=400, style="Muted.TLabel")
+        self._frame = ttk.Frame(
+            parent, padding=(THEME.panel_padding, 0, THEME.panel_padding, THEME.gap)
+        )
+        self._path_value = tk.StringVar(master=self._frame)
+        self._path = ttk.Entry(self._frame, textvariable=self._path_value, state="readonly")
+        self._path.pack(fill="x", pady=(0, THEME.gap))
+        self._scope = ttk.Frame(self._frame)
+        self._scope_label = ttk.Label(
+            self._scope,
+            text="Folder permission covers .txt files directly in this folder until Quit.",
+            wraplength=400,
+            style="Muted.TLabel",
+        )
+        self._scope_label.pack(fill="x")
+        self._folder_value = tk.StringVar(master=self._scope)
+        ttk.Entry(self._scope, textvariable=self._folder_value, state="readonly").pack(fill="x")
         self._history_notice = ttk.Label(self._frame, wraplength=400, style="Muted.TLabel")
         row = ttk.Frame(self._frame)
         row.pack(fill="x")
-        self._allow = ttk.Button(row, text="Allow once", command=lambda: self._decision(True))
+        self._allow = ttk.Button(
+            row, text="Allow once", style=PRIMARY_BUTTON, command=lambda: self._decision(True)
+        )
         self._folder = ttk.Button(row, text="Allow for this folder", command=self._grant_folder)
         self._deny = ttk.Button(row, text="Deny", command=lambda: self._decision(False))
         self._cancel_button = ttk.Button(row, text="Cancel", command=self._cancel_current)
-        for widget in (self._allow, self._folder, self._deny, self._cancel_button):
-            widget.pack(side="left", padx=(0, 4))
-        ttk.Button(row, text="Close", command=close).pack(side="left")
+        self._controls = (
+            self._allow,
+            self._folder,
+            self._deny,
+            self._cancel_button,
+            ttk.Button(row, text="Close", command=close),
+        )
+        self._fit_controls(400)
+        self._frame.bind("<Configure>", lambda event: self._fit_controls(event.width), add="+")
         self._result = ttk.Frame(self._frame)
         self._text = tk.Text(
             self._result,
             height=7,
             wrap="word",
             state="disabled",
-            background=CANVAS,
-            foreground=INK,
-            padx=8,
-            pady=8,
+            takefocus=True,
+            **text_options(),
         )
         scroll = ttk.Scrollbar(self._result, orient="vertical", command=self._text.yview)
         self._text.configure(yscrollcommand=scroll.set)
@@ -77,16 +96,17 @@ class FileReadPanel:
         self._history_notice.pack_forget()
         self._deadline = None
         self._cancel_requested = False
-        self._path.configure(text="")
+        self._path_value.set("")
+        self._folder_value.set("")
         self._scope.pack_forget()
         self._show_text(None)
         self._buttons(cancel=True)
         self._frame.pack(fill="both", expand=True)
-        self._status("Select a text file.")
+        self._status("Select a text file.", OrbState.READY)
 
     def preparing(self, token: int) -> None:
         if self.token == token:
-            self._status("Checking the selected file…")
+            self._status("Checking the selected file…", OrbState.WORKING)
 
     def hide(self) -> None:
         self.token = None
@@ -94,7 +114,8 @@ class FileReadPanel:
         self._history_notice.pack_forget()
         self._deadline = None
         self._frame.pack_forget()
-        self._path.configure(text="")
+        self._path_value.set("")
+        self._folder_value.set("")
         self._scope.pack_forget()
         self._show_text(None)
 
@@ -109,38 +130,42 @@ class FileReadPanel:
         if self._cancel_requested and event.kind in ("preview", "reading"):
             return
         if event.preview is not None:
-            self._path.configure(text=event.preview.path)
+            self._path_value.set(event.preview.path)
             if event.preview.folder_grant_id is not None:
-                self._status("Using this session's folder permission…")
+                self._status("Using this session's folder permission…", OrbState.WORKING)
                 self._buttons(cancel=True)
                 return
-            self._status("Waiting for approval…")
+            self._status("Waiting for approval…", OrbState.APPROVAL)
             folder = event.preview.folder
             can_grant = folder is not None and self._allow_folder is not None
             if can_grant:
-                self._scope.configure(
-                    text=f"Folder permission covers .txt files directly in {folder} until Quit."
-                )
+                self._folder_value.set(folder)
                 self._scope.pack(fill="x", after=self._path, pady=(0, 6))
             self._buttons(approve=True, cancel=True, folder=can_grant)
             self._schedule(event.token, event.preview.deadline, self._cancel_current)
         elif event.kind == "reading" and event.deadline is not None:
             self._status(
-                "Reading with folder permission…" if event.reused_folder_grant else "Reading…"
+                "Reading with folder permission…" if event.reused_folder_grant else "Reading…",
+                OrbState.WORKING,
             )
             self._schedule(event.token, event.deadline, self._show_timeout)
         elif event.kind == "cancelling":
-            self._status("Cancelled. Waiting for the file operation to finish.")
+            self._status("Cancelled. Waiting for the file operation to finish.", OrbState.READY)
         elif event.result is not None:
             self._deadline = None
             self._completed_token = event.token
             self.token = None
             self._buttons()
             if self._cancel_requested and event.result.code is FileReadCode.SUCCESS:
-                self._status("File read cancelled.")
+                self._status("File read cancelled.", OrbState.READY)
                 self._show_text(None)
             else:
-                self._status(event.result.message)
+                state = OrbState.ERROR
+                if event.result.code is FileReadCode.SUCCESS:
+                    state = OrbState.RESULT
+                elif event.result.code in (FileReadCode.DENIED, FileReadCode.CANCELLED):
+                    state = OrbState.READY
+                self._status(event.result.message, state)
                 self._show_text(event.result.text)
 
     def _decision(self, allow: bool) -> None:
@@ -165,7 +190,22 @@ class FileReadPanel:
 
     def _show_timeout(self) -> None:
         self._buttons()
-        self._status("Timed out. Waiting for the file operation to finish.")
+        self._status("Timed out. Waiting for the file operation to finish.", OrbState.ERROR)
+
+    def _fit_controls(self, width: int) -> None:
+        inner = max(1, width - 2 * THEME.panel_padding)
+        self._scope_label.configure(wraplength=inner)
+        columns = len(self._controls)
+        if sum(widget.winfo_reqwidth() + THEME.small for widget in self._controls) > inner:
+            columns = 2
+        for index, widget in enumerate(self._controls):
+            widget.grid(
+                row=index // columns,
+                column=index % columns,
+                sticky="w",
+                padx=(0, THEME.small),
+                pady=(0, THEME.small),
+            )
 
     def _schedule(self, token: int, deadline: float, expired: Callable[[], None]) -> None:
         self._deadline = deadline

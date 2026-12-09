@@ -302,6 +302,13 @@ low-memory acceptance testing.
 
 ## Roadmap Boundaries
 
+The Stage 2 [Amber Glass theme plan](../docs/PHASE2_EXECUTION_PLAN.md#7-amber-glass-desktop-theme)
+(`XP-UI-001`) keeps Tk/TTK and one shared theme in `ui/style.py`. It covers
+the window shell, the Orb states, and the four existing screens. The saved
+mockups live under `docs/design/amber-glass/`. The four themed views passed
+a live Mac Tk check. Windows visual acceptance and package verification
+remain open.
+
 - **Stage 1:** read-only text helper and interaction kernel.
 - **Stage 2:** installer, settings polish, and one permissioned file read to
   prove the approval gate, progress feedback, and action log. Start this

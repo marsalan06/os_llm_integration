@@ -28,6 +28,9 @@ oslayer = "oslayer.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+"oslayer.ui" = ["assets/amber-orb.png"]
+
 [tool.pytest.ini_options]
 addopts = "-ra --strict-markers"
 asyncio_mode = "auto"

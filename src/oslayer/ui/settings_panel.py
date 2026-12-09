@@ -10,6 +10,7 @@ from oslayer.core.config import AppConfig, ConfigError
 from oslayer.core.contracts import ActionMode
 from oslayer.core.worker import WorkerError
 from oslayer.platform.base import DesktopPlatformError
+from oslayer.ui.style import PRIMARY_BUTTON, THEME
 
 if TYPE_CHECKING:
     import tkinter as tk
@@ -54,7 +55,33 @@ class SettingsPanel:
         import tkinter as tk
         from tkinter import ttk
 
-        frame = self._frame = ttk.Frame(parent, padding=(14, 4, 14, 10))
+        self._frame = ttk.Frame(parent)
+        self._viewport = tk.Canvas(
+            self._frame,
+            background=THEME.surface,
+            highlightthickness=0,
+            borderwidth=0,
+            takefocus=False,
+        )
+        scrollbar = ttk.Scrollbar(self._frame, orient="vertical", command=self._viewport.yview)
+        scrollbar.pack(side="right", fill="y")
+        self._viewport.configure(yscrollcommand=scrollbar.set)
+        self._viewport.pack(side="left", fill="both", expand=True)
+        frame = ttk.Frame(
+            self._viewport,
+            padding=(THEME.panel_padding, THEME.small, THEME.panel_padding, THEME.gap),
+        )
+        content = self._viewport.create_window((0, 0), window=frame, anchor="nw")
+        frame.bind(
+            "<Configure>",
+            lambda _: self._viewport.configure(scrollregion=self._viewport.bbox("all")),
+            add="+",
+        )
+        self._viewport.bind(
+            "<Configure>",
+            lambda event: self._viewport.itemconfigure(content, width=event.width),
+            add="+",
+        )
         frame.columnconfigure(1, weight=1)
         self._save = save
         self._file_service = file_service
@@ -71,8 +98,10 @@ class SettingsPanel:
         self._models = ttk.Combobox(
             model_field, textvariable=self._model, state="readonly", width=16
         )
+        ttk.Button(model_field, text="Refresh", command=refresh).pack(
+            side="right", padx=(THEME.small, 0)
+        )
         self._models.pack(side="left", fill="x", expand=True)
-        ttk.Button(model_field, text="Refresh", command=refresh).pack(side="right", padx=(6, 0))
         self._instruction_entry = ttk.Entry(frame, textvariable=self._instruction, state="disabled")
         # Track both combobox changes and the saved action assigned in show().
         self._action.trace_add("write", self._sync_instruction_state)
@@ -92,8 +121,10 @@ class SettingsPanel:
             ("Custom instruction (session)", self._instruction_entry),
         )
         for row, (label, widget) in enumerate(fields):
-            ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=8, pady=4)
-            widget.grid(row=row, column=1, sticky="ew", padx=8, pady=4)
+            ttk.Label(frame, text=label).grid(
+                row=row, column=0, sticky="w", padx=THEME.gap, pady=THEME.small
+            )
+            widget.grid(row=row, column=1, sticky="ew", padx=THEME.gap, pady=THEME.small)
         ttk.Checkbutton(frame, variable=self._preload, text="Load model at startup").grid(
             row=5,
             columnspan=2,
@@ -102,7 +133,7 @@ class SettingsPanel:
         )
         actions = ttk.Frame(frame)
         actions.grid(row=6, columnspan=2, sticky="w", padx=8, pady=8)
-        ttk.Button(actions, text="Save", command=self._submit, style="Primary.TButton").pack(
+        ttk.Button(actions, text="Save", command=self._submit, style=PRIMARY_BUTTON).pack(
             side="left"
         )
         ttk.Label(frame, textvariable=self._status, wraplength=350).grid(row=7, columnspan=2)
@@ -120,10 +151,44 @@ class SettingsPanel:
             )
             row = ttk.Frame(frame)
             row.grid(row=9, column=1, sticky="ew", padx=8, pady=4)
-            self._folders = ttk.Combobox(row, state="readonly", width=16)
-            self._folders.pack(side="left", fill="x", expand=True)
+            self._folder_path = tk.StringVar(master=frame)
+            self._folders = ttk.Combobox(
+                row, state="readonly", width=16, textvariable=self._folder_path
+            )
             self._revoke = ttk.Button(row, text="Revoke", command=self._revoke_folder)
-            self._revoke.pack(side="right", padx=(6, 0))
+            self._revoke.pack(side="right", padx=(THEME.small, 0))
+            self._folders.pack(side="left", fill="x", expand=True)
+            ttk.Entry(frame, textvariable=self._folder_path, state="readonly").grid(
+                row=10,
+                column=0,
+                columnspan=2,
+                sticky="ew",
+                padx=THEME.gap,
+                pady=(0, THEME.small),
+            )
+
+        # Focus can move to an off-screen field via Tab, including a child of a form row.
+        def register_focus(widget) -> None:
+            widget.bind("<FocusIn>", self._reveal_focus, add="+")
+            for child in widget.winfo_children():
+                register_focus(child)
+
+        register_focus(frame)
+
+    def _reveal_focus(self, event) -> None:
+        viewport = self._viewport
+        extent = viewport.bbox("all")
+        if extent is None:
+            return
+        widget = event.widget
+        top = viewport.canvasy(widget.winfo_rooty() - viewport.winfo_rooty())
+        bottom = top + widget.winfo_height()
+        visible_top = viewport.canvasy(0)
+        visible_height = viewport.winfo_height()
+        if top < visible_top:
+            viewport.yview_moveto(top / max(1, extent[3]))
+        elif bottom > visible_top + visible_height:
+            viewport.yview_moveto((bottom - visible_height) / max(1, extent[3]))
 
     def set_recovery_notice(self, message: str) -> None:
         self._recovery_notice.set(message)

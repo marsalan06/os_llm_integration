@@ -7,10 +7,15 @@ from collections.abc import Callable
 from queue import Empty, SimpleQueue
 from threading import Lock
 
+from oslayer.core.action_history import ActionHistory, HistoryEvent
 from oslayer.core.config import AppConfig, ConfigStore
 from oslayer.core.contracts import AppState
+from oslayer.core.desktop_file_read import FileReadEvent
 from oslayer.core.desktop_session import DesktopEvent, DesktopSession
+from oslayer.core.file_read import FileReadService
 from oslayer.platform.base import DesktopPlatformError, Trigger
+from oslayer.ui.activity_panel import ActivityPanel
+from oslayer.ui.file_read_panel import FileReadPanel
 from oslayer.ui.orb import Orb
 from oslayer.ui.response_panel import ResponsePanel
 from oslayer.ui.settings_panel import SettingsPanel
@@ -19,6 +24,30 @@ from oslayer.ui.tray import MacDesktopTray, WindowsDesktopTray
 from oslayer.utils.logging import log_event
 
 _LOG = logging.getLogger(__name__)
+DesktopMessage = DesktopEvent | FileReadEvent | HistoryEvent
+
+
+def _pick_text_file(parent) -> str:
+    from tkinter.filedialog import askopenfilename
+
+    return askopenfilename(
+        parent=parent,
+        title="Select a text file",
+        filetypes=[
+            ("Text files", ("*.txt", "*.TXT")),
+        ],
+    )
+
+
+def _confirm_clear_history(parent) -> bool:
+    from tkinter.messagebox import askyesno
+
+    return askyesno(
+        "Clear Activity history?",
+        "Delete all saved actions from this device?",
+        parent=parent,
+        default="no",
+    )
 
 
 class EventDrain:
@@ -27,17 +56,17 @@ class EventDrain:
     def __init__(
         self,
         schedule: Callable[[int, Callable[[], None]], object],
-        render: Callable[[DesktopEvent], None],
+        render: Callable[[DesktopMessage], None],
         on_render_error: Callable[[], None] | None = None,
     ) -> None:
-        self._queue = SimpleQueue[DesktopEvent]()
+        self._queue = SimpleQueue[DesktopMessage]()
         self._schedule = schedule
         self._render = render
         self._on_render_error = on_render_error
         self._closed = False
         self._gate = Lock()
 
-    def post(self, event: DesktopEvent) -> None:
+    def post(self, event: DesktopMessage) -> None:
         with self._gate:
             if not self._closed:
                 self._queue.put(event)
@@ -92,6 +121,8 @@ def run_desktop(
     capture: Callable[[], str],
     make_trigger: Callable[[str, Callable[[str], None]], Trigger],
     development: bool,
+    file_service: FileReadService | None = None,
+    action_history: ActionHistory | None = None,
 ) -> None:
     config, invalid_original = store.load_desktop()
     try:
@@ -119,6 +150,96 @@ def run_desktop(
     closing = False
     fatal_message = ""
     settings_open = False
+    file_open = False
+    file_token: int | None = None
+    file_panel: FileReadPanel | None = None
+    activity_panel: ActivityPanel | None = None
+    activity_open = False
+
+    def hide_activity() -> None:
+        nonlocal activity_open
+        if activity_open and activity_panel is not None:
+            activity_open = False
+            activity_panel.hide()
+            activity_button.configure(style="TButton")
+
+    def open_activity() -> None:
+        nonlocal activity_open, settings_open
+        if activity_panel is None or activity_open:
+            return
+        hide_file()
+        settings_open = False
+        settings.hide()
+        response.hide()
+        response_button.configure(style="TButton")
+        settings_button.configure(style="TButton")
+        activity_button.configure(style="Selected.TButton")
+        activity_open = True
+        activity_panel.show()
+        root.after_idle(layout_workspace)
+
+    def load_activity(token: int) -> None:
+        if session.history is not None:
+            session.history.recent(token)
+
+    def clear_activity(token: int) -> None:
+        if session.history is not None:
+            session.history.clear(token)
+
+    def decide_file(token: int, allow: bool) -> None:
+        if session.file_read is not None:
+            session.file_read.decide(token, allow=allow)
+
+    def allow_file_folder(token: int) -> None:
+        if session.file_read is not None:
+            session.file_read.decide(token, allow=True, folder=True)
+
+    def cancel_file(token: int) -> None:
+        if session.file_read is not None:
+            session.file_read.cancel(token)
+
+    def hide_file() -> None:
+        nonlocal file_open
+        if file_open and file_panel is not None:
+            file_open = False
+            file_panel.hide()
+            file_button.configure(style="TButton")
+            if file_token is not None and session.file_read is not None:
+                session.file_read.cancel(file_token)
+            orb.render(ready_message())
+
+    def close_window() -> None:
+        if file_open or activity_open:
+            close_settings()
+        root.withdraw()
+
+    def open_file() -> None:
+        nonlocal file_open, settings_open, file_token
+        reader = session.file_read
+        if file_panel is None or reader is None:
+            return
+        token = session.begin_file_read()
+        if token is None:
+            orb.render("OS-Layer AI is already processing another request.")
+            return
+        file_token = token
+        file_open = True
+        hide_activity()
+        settings_open = False
+        settings.hide()
+        response.close()
+        settings_button.configure(style="TButton")
+        response_button.configure(style="TButton")
+        file_button.configure(style="Selected.TButton", state="disabled")
+        file_panel.begin(token)
+        root.after_idle(layout_workspace)
+        path = ""
+        try:
+            path = _pick_text_file(root)
+        finally:
+            if path:
+                file_panel.preparing(token)
+            reader.selected(token, path)
 
     def activate() -> None:
         session.activate(instruction)
@@ -141,6 +262,8 @@ def run_desktop(
         show_window()
         if settings_open:
             return
+        hide_file()
+        hide_activity()
         settings.show(config, instruction)
         settings_open = True
         response.hide()
@@ -152,6 +275,8 @@ def run_desktop(
     def close_settings() -> None:
         nonlocal settings_open
         settings_open = False
+        hide_file()
+        hide_activity()
         settings.hide()
         response.show()
         response_button.configure(style="Selected.TButton")
@@ -238,12 +363,24 @@ def run_desktop(
         nonlocal closing
         if not closing:
             closing = True
+            hide_file()
             events.close()
             root.quit()
 
-    def render(event: DesktopEvent) -> None:
-        nonlocal state, model_status, fatal_message
-        if event.kind == "quit":
+    def render(event: DesktopMessage) -> None:
+        nonlocal state, model_status, fatal_message, file_token
+        if isinstance(event, FileReadEvent):
+            if file_panel is not None and event.token == file_token:
+                if event.kind == "result":
+                    file_token = None
+                    file_button.configure(state="normal")
+                file_panel.render(event)
+        elif isinstance(event, HistoryEvent):
+            if event.kind == "save_failed" and file_panel is not None:
+                file_panel.history_failed(event.token, event.message)
+            if activity_panel is not None:
+                activity_panel.render(event)
+        elif event.kind == "quit":
             quit_app()
         elif event.kind == "fatal":
             fatal_message = event.message
@@ -254,22 +391,26 @@ def run_desktop(
             settings.models(event.models, event.message)
             root.after_idle(layout_workspace)
         elif event.kind == "busy":
-            if state is AppState.THINKING:
+            if state is AppState.THINKING or file_open:
                 orb.render(event.message)
         elif event.kind == "model":
             model_status = event.message
             if tray and state is not AppState.THINKING:
                 tray.status(idle_tray_status())
         elif event.state is not None:
+            if file_open and file_token is not None:
+                return
             state = event.state
             if state is AppState.THINKING:
+                if file_open or activity_open:
+                    close_settings()
                 response.close()
             orb.render(ready_message() if state is AppState.IDLE else event.message)
             if state is not AppState.IDLE:
                 show_window()
             if event.answer is not None:
                 response.present(event.answer)
-                if not settings_open:
+                if not settings_open and not file_open and not activity_open:
                     response.show()
             root.after_idle(layout_workspace)
             if tray:
@@ -302,7 +443,13 @@ def run_desktop(
                 return
             # Size for the active view. A just-hidden frame can retain its
             # requested geometry until Tk finishes the next idle layout.
-            requested_height = 430 if settings_open else 290 if state is AppState.RESULT else 164
+            requested_height = (
+                430
+                if settings_open or file_open or activity_open
+                else 290
+                if state is AppState.RESULT
+                else 164
+            )
             top, content_width, content_height = workspace_bounds(
                 width or root.winfo_width(),
                 height or root.winfo_height(),
@@ -330,17 +477,45 @@ def run_desktop(
         body = ttk.Frame(workspace)
         body.pack(fill="both", expand=True)
         response = ResponsePanel(body, close_result)
-        settings = SettingsPanel(body, save, refresh_models)
+        settings = SettingsPanel(body, save, refresh_models, file_service=file_service)
+        if file_service is not None:
+            file_button = ttk.Button(navigation, text="Read file", command=open_file, width=0)
+            file_button.pack(side="left", padx=(4, 0))
+            file_panel = FileReadPanel(
+                body,
+                decide=decide_file,
+                cancel=cancel_file,
+                close=close_settings,
+                status=orb.render,
+                allow_folder=allow_file_folder,
+            )
+        if action_history is not None:
+            activity_button = ttk.Button(
+                navigation, text="Activity", command=open_activity, width=0
+            )
+            activity_button.pack(side="left", padx=(4, 0))
+            activity_panel = ActivityPanel(
+                body,
+                load=load_activity,
+                clear=clear_activity,
+                confirm=lambda: _confirm_clear_history(root),
+            )
         if invalid_original is not None:
             settings.set_recovery_notice(
                 "Settings are invalid. Safe defaults are active. Save to back up the old file."
             )
             log_event(_LOG, logging.WARNING, "desktop_settings_recovery_started")
-        root.protocol("WM_DELETE_WINDOW", root.withdraw)
+        root.protocol("WM_DELETE_WINDOW", close_window)
     except tk.TclError as exc:
         root.destroy()
         raise DesktopPlatformError("Could not initialize the desktop controls.") from exc
-    session = DesktopSession(config, capture=capture, publish=events.post)
+    session = DesktopSession(
+        config,
+        capture=capture,
+        publish=events.post,
+        file_service=file_service,
+        action_history=action_history,
+    )
     root.report_callback_exception = callback_error
     try:
         session.start()

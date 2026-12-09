@@ -6,11 +6,15 @@ import asyncio
 import logging
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future
 from dataclasses import dataclass, replace
 from typing import Literal
 
+from oslayer.core.action_history import ActionHistory, HistoryEvent, HistoryWorker
 from oslayer.core.config import AppConfig
 from oslayer.core.contracts import AppState, TextRequest
+from oslayer.core.desktop_file_read import DesktopFileRead, FileReadEvent
+from oslayer.core.file_read import FileReadService
 from oslayer.core.orchestrator import Orchestrator
 from oslayer.core.worker import InferenceWorker, WorkerBusyError, WorkerError
 from oslayer.inference.base import InferenceError
@@ -37,7 +41,9 @@ class DesktopSession:
         config: AppConfig,
         *,
         capture: Callable[[], str],
-        publish: Callable[[DesktopEvent], None],
+        publish: Callable[[DesktopEvent | FileReadEvent | HistoryEvent], None],
+        file_service: FileReadService | None = None,
+        action_history: ActionHistory | None = None,
         make_client: Callable[[str, float], OllamaClient] = OllamaClient,
         schedule_idle: Callable[[float, Callable[[], None]], asyncio.TimerHandle] | None = None,
     ) -> None:
@@ -47,6 +53,16 @@ class DesktopSession:
         self._make_client = make_client
         self._schedule_idle = schedule_idle
         self._closing = threading.Event()
+        self._request_gate = threading.Lock()
+        self._clipboard_job: Future[None] | None = None
+        self.history = HistoryWorker(action_history, self._emit) if action_history else None
+        self.file_read = (
+            DesktopFileRead(
+                file_service, self._emit, record=self.history.record if self.history else None
+            )
+            if file_service
+            else None
+        )
         self._worker = InferenceWorker(cleanup=self._cleanup)
         self._client: OllamaClient | None = None
         self._idle: asyncio.TimerHandle | None = None
@@ -57,20 +73,24 @@ class DesktopSession:
 
     def start(self) -> None:
         self._worker.start()
+        if self.history is not None:
+            self.history.start()
         self._emit(DesktopEvent("state", "Ready", AppState.IDLE))
         if self.config.auto_load_model:
             self._worker.submit_job(self._startup_load)
 
     def activate(self, instruction: str | None = None) -> bool:
-        if self._closing.is_set():
-            return False
-
         def accept():
             self._emit(DesktopEvent("state", "Thinking…", AppState.THINKING))
             return self._generate(instruction)
 
         try:
-            self._worker.submit_job(accept)
+            with self._request_gate:
+                if self._closing.is_set():
+                    return False
+                if self.file_read is not None and self.file_read.busy:
+                    raise WorkerBusyError("Finish or cancel the file request first.")
+                self._clipboard_job = self._worker.submit_job(accept)
         except WorkerBusyError as exc:
             self._emit(DesktopEvent("busy", str(exc)))
             return False
@@ -78,6 +98,14 @@ class DesktopSession:
             self._emit(DesktopEvent("state", str(exc), AppState.ERROR))
             return False
         return True
+
+    def begin_file_read(self) -> int | None:
+        with self._request_gate:
+            if self._closing.is_set() or self.file_read is None:
+                return None
+            if self._clipboard_job is not None and not self._clipboard_job.done():
+                return None
+            return self.file_read.begin()
 
     def list_models(self) -> None:
         try:
@@ -106,10 +134,17 @@ class DesktopSession:
         self._worker.submit_job(accept)
 
     def stop(self) -> None:
-        self._closing.set()
-        self._worker.stop()
+        with self._request_gate:
+            self._closing.set()
+            if self.file_read is not None:
+                self.file_read.stop()
+        try:
+            self._worker.stop()
+        finally:
+            if self.history is not None:
+                self.history.stop()
 
-    def _emit(self, event: DesktopEvent) -> None:
+    def _emit(self, event: DesktopEvent | FileReadEvent | HistoryEvent) -> None:
         if not self._closing.is_set():
             self._publish(event)
 

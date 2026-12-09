@@ -1,13 +1,16 @@
 import sys
 from dataclasses import replace
 from threading import Thread, get_ident
+from time import monotonic
 from types import SimpleNamespace
 
 import pytest
 
 from oslayer.core.config import AppConfig, ConfigError, ConfigStore
 from oslayer.core.contracts import AppState
+from oslayer.core.desktop_file_read import FileReadEvent
 from oslayer.core.desktop_session import DesktopEvent
+from oslayer.core.file_read import FileReadCode, FileReadPreview, FileReadResult
 from oslayer.platform.base import DesktopPlatformError
 from oslayer.platform.dev.hotkey import DevTrigger
 from oslayer.ui import app
@@ -207,9 +210,64 @@ def test_desktop_controls_and_settings_save(
             calls.append(("stop", self.chord))
 
     class Session:
-        def __init__(self, config, *, capture, publish):
+        def __init__(self, config, *, capture, publish, file_service=None, action_history=None):
             calls.append(("initial", config))
             self.post = publish
+            self.token = 0
+            self.file_read = (
+                SimpleNamespace(
+                    selected=self.select_file,
+                    decide=self.decide_file,
+                    cancel=self.cancel_file,
+                )
+                if file_service
+                else None
+            )
+
+        def begin_file_read(self):
+            self.token += 1
+            return self.token
+
+        def select_file(self, token, path):
+            self.post(
+                FileReadEvent(
+                    token,
+                    "preview",
+                    preview=FileReadPreview(
+                        str(token),
+                        path,
+                        monotonic() + 60,
+                    ),
+                )
+            )
+
+        def decide_file(self, token, *, allow):
+            assert allow
+            self.post(
+                FileReadEvent(
+                    token,
+                    "result",
+                    result=FileReadResult(
+                        FileReadCode.SUCCESS,
+                        "File read successfully.",
+                        "visible file text",
+                    ),
+                )
+            )
+
+        def cancel_file(self, token):
+            calls.append(("file-cancelled", token))
+            self.post(
+                FileReadEvent(
+                    token,
+                    "result",
+                    result=FileReadResult(
+                        FileReadCode.SUCCESS,
+                        "File read successfully.",
+                        "late file text",
+                    ),
+                )
+            )
 
         def start(self):
             self.post(DesktopEvent("state", "Ready", AppState.IDLE))
@@ -244,7 +302,7 @@ def test_desktop_controls_and_settings_save(
         store = ConfigStore(path)
     captured = {}
 
-    def make_settings(parent, save, refresh):
+    def make_settings(parent, save, refresh, *, file_service=None):
         captured["save"] = save
         captured["refresh"] = refresh
         captured["settings_parent"] = parent
@@ -282,6 +340,21 @@ def test_desktop_controls_and_settings_save(
         assert "settings-shown" not in calls
         if development:
             assert "app-activated" in calls
+            captured["Read file"]()
+            scheduled.pop(0)()
+            assert captured["picker_parent"] is captured["root"]
+            assert "Waiting for approval…" in calls
+            captured["Allow once"]()
+            scheduled.pop(0)()
+            assert ("insert", "visible file text") in calls
+
+            captured["Read file"]()
+            scheduled.pop(0)()
+            captured["Close"]()
+            scheduled.pop(0)()
+            assert ("file-cancelled", 2) in calls
+            assert ("insert", "late file text") not in calls
+            assert calls.count("window-shown") == 1
             captured["Settings"]()
             assert "settings-shown" in calls
             captured["WM_DELETE_WINDOW"]()
@@ -343,20 +416,39 @@ def test_desktop_controls_and_settings_save(
 
     run_loop = exercise_loop
 
+    def pick(parent):
+        captured["picker_parent"] = parent
+        return "/notes.txt"
+
     def widget(*args, **kwargs):
-        if "command" in kwargs:
+        if "command" in kwargs and "text" in kwargs:
             captured[kwargs["text"]] = kwargs["command"]
         return SimpleNamespace(
             pack=lambda **options: None,
             configure=lambda **options: None,
             place=lambda **options: None,
             winfo_reqheight=lambda: 300,
+            pack_forget=lambda: None,
+            insert=lambda _position, value: calls.append(("insert", value)),
+            delete=lambda *_: None,
+            yview=lambda *_: None,
+            set=lambda *_: None,
+            after=lambda *_: None,
         )
 
     monkeypatch.setitem(
         sys.modules,
         "tkinter",
-        SimpleNamespace(Tk=Root, ttk=SimpleNamespace(Frame=widget, Button=widget)),
+        SimpleNamespace(
+            Tk=Root,
+            Text=widget,
+            ttk=SimpleNamespace(
+                Frame=widget,
+                Button=widget,
+                Label=widget,
+                Scrollbar=widget,
+            ),
+        ),
     )
     monkeypatch.setattr(app, "DesktopSession", Session)
     monkeypatch.setattr(app, "configure_theme", lambda root: None)
@@ -369,8 +461,15 @@ def test_desktop_controls_and_settings_save(
         lambda root: SimpleNamespace(render=calls.append),
     )
     monkeypatch.setattr(app, "ResponsePanel", make_response)
+    monkeypatch.setattr(app, "_pick_text_file", pick)
 
-    app.run_desktop(store, capture=lambda: "text", make_trigger=Trigger, development=development)
+    app.run_desktop(
+        store,
+        capture=lambda: "text",
+        make_trigger=Trigger,
+        development=development,
+        file_service=object() if development else None,
+    )
 
     assert calls.count("quit") == calls.count("destroy") == 1
     assert calls.count("root-created") == 1

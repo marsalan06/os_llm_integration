@@ -237,9 +237,11 @@ def test_duplicate_desktop_exit_precedes_ui(monkeypatch, capsys):
 def test_dev_dispatch_does_not_load_windows_hotkey(monkeypatch, capsys, tmp_path):
     from oslayer.ui import app
 
-    def launch(store, *, capture, make_trigger, development):
+    def launch(store, *, capture, make_trigger, development, file_service, action_history):
         assert development
         assert store.path == tmp_path / "custom.json"
+        assert file_service is not None
+        assert action_history is not None
 
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setitem(sys.modules, "oslayer.platform.windows.hotkey", None)

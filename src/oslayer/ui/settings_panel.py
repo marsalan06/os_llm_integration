@@ -14,6 +14,8 @@ from oslayer.platform.base import DesktopPlatformError
 if TYPE_CHECKING:
     import tkinter as tk
 
+    from oslayer.core.file_read import FileReadService
+
 
 def settings_from_fields(
     current: AppConfig,
@@ -46,6 +48,8 @@ class SettingsPanel:
         parent: tk.Misc,
         save: Callable[[AppConfig, str], None],
         refresh: Callable[[], None],
+        *,
+        file_service: FileReadService | None = None,
     ) -> None:
         import tkinter as tk
         from tkinter import ttk
@@ -53,6 +57,7 @@ class SettingsPanel:
         frame = self._frame = ttk.Frame(parent, padding=(14, 4, 14, 10))
         frame.columnconfigure(1, weight=1)
         self._save = save
+        self._file_service = file_service
         self._config = AppConfig()
         self._hotkey = tk.StringVar(master=frame)
         self._model = tk.StringVar(master=frame)
@@ -105,6 +110,20 @@ class SettingsPanel:
             row=8,
             columnspan=2,
         )
+        if file_service is not None:
+            ttk.Label(frame, text="Folder permissions (session)").grid(
+                row=9,
+                column=0,
+                sticky="w",
+                padx=8,
+                pady=4,
+            )
+            row = ttk.Frame(frame)
+            row.grid(row=9, column=1, sticky="ew", padx=8, pady=4)
+            self._folders = ttk.Combobox(row, state="readonly", width=16)
+            self._folders.pack(side="left", fill="x", expand=True)
+            self._revoke = ttk.Button(row, text="Revoke", command=self._revoke_folder)
+            self._revoke.pack(side="right", padx=(6, 0))
 
     def set_recovery_notice(self, message: str) -> None:
         self._recovery_notice.set(message)
@@ -121,7 +140,24 @@ class SettingsPanel:
         self._idle.set(str(config.idle_unload_seconds))
         self._instruction.set(instruction)
         self._preload.set(config.auto_load_model)
+        self._refresh_folders()
         self._frame.pack(fill="both", expand=True)
+
+    def _refresh_folders(self) -> None:
+        if self._file_service is None:
+            return
+        folders = self._file_service.folder_permissions()
+        self._folders.configure(values=folders, state="readonly" if folders else "disabled")
+        self._folders.set(folders[0] if folders else "No folder permissions")
+        self._revoke.configure(state="normal" if folders else "disabled")
+
+    def _revoke_folder(self) -> None:
+        if self._file_service is not None:
+            revoked = self._file_service.revoke_folder(self._folders.get())
+            self._refresh_folders()
+            self._status.set(
+                "Folder permission revoked." if revoked else "Folder permission already ended."
+            )
 
     def hide(self) -> None:
         self._frame.pack_forget()

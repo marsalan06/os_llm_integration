@@ -28,7 +28,7 @@ def test_invalid_settings_preserve_current_values(action, idle):
     assert original.default_model == ""
 
 
-def test_custom_instruction_only_editable_for_custom_action(monkeypatch):
+def test_custom_instruction_editing_and_session_folder_revocation(monkeypatch):
     class Variable:
         value = ""
         on_write = None
@@ -48,11 +48,19 @@ def test_custom_instruction_only_editable_for_custom_action(monkeypatch):
             self.on_write = callback
 
     class Widget:
+        value = ""
+
         def __init__(self, _parent, **options):
             self.options = options
 
         def configure(self, **options):
             self.options.update(options)
+
+        def get(self):
+            return self.value
+
+        def set(self, value):
+            self.value = value
 
         def pack(self, **_options): ...
 
@@ -72,7 +80,20 @@ def test_custom_instruction_only_editable_for_custom_action(monkeypatch):
             BooleanVar=Variable,
         ),
     )
-    panel = SettingsPanel(object(), save=lambda *_: None, refresh=lambda: None)
+    grants = ["/first", "/second"]
+
+    def revoke(path):
+        grants.remove(path)
+        return True
+
+    panel = SettingsPanel(
+        object(),
+        save=lambda *_: None,
+        refresh=lambda: None,
+        file_service=SimpleNamespace(
+            folder_permissions=lambda: tuple(grants), revoke_folder=revoke
+        ),
+    )
     entry = panel._instruction_entry
 
     assert entry.options["state"] == "disabled"
@@ -89,3 +110,10 @@ def test_custom_instruction_only_editable_for_custom_action(monkeypatch):
     panel._action.set(ActionMode.CUSTOM.value)
     assert entry.options["state"] == "normal"
     assert panel._instruction.get() == "Keep this draft"
+    assert panel._folders.options["values"] == ("/first", "/second")
+    panel._folders.set("/second")
+    panel._revoke_folder()
+    assert grants == ["/first"]
+    panel._revoke_folder()
+    assert panel._revoke.options["state"] == "disabled"
+    assert panel._status.get() == "Folder permission revoked."

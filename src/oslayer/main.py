@@ -130,29 +130,43 @@ def _run_desktop(config_path: Path | None, *, development: bool) -> None:
         flag, system = ("--dev", "macOS") if development else ("--desktop", "Windows")
         raise DesktopPlatformError(f"{flag} requires {system}. Use the CLI on this host.")
 
+    from oslayer.core.action_history import ActionHistory
+    from oslayer.core.file_read import FileReadError, FileReadService
     from oslayer.platform.windows.clipboard import read_clipboard
     from oslayer.ui.app import run_desktop
 
     if development:
+        from oslayer.platform.dev.file_read import DevFileAdapter
         from oslayer.platform.dev.paths import settings_path
 
+        profile = settings_path()
         run_desktop(
-            ConfigStore(config_path or settings_path()),
+            ConfigStore(config_path or profile),
             capture=read_clipboard,
             make_trigger=_unused_windows_trigger,
             development=True,
+            file_service=FileReadService(DevFileAdapter()),
+            action_history=ActionHistory(profile.with_name("actions.db")),
         )
     else:
+        from oslayer.platform.windows.file_read import WindowsFileAdapter
         from oslayer.platform.windows.hotkey import WindowsHotkey
         from oslayer.platform.windows.paths import settings_path
         from oslayer.platform.windows.single_instance import desktop_mutex
 
         with desktop_mutex():
+            profile = settings_path()
+            try:
+                file_service = FileReadService(WindowsFileAdapter())
+            except FileReadError as exc:
+                raise DesktopPlatformError("Could not initialize the Windows file reader.") from exc
             run_desktop(
-                ConfigStore(config_path or settings_path()),
+                ConfigStore(config_path or profile),
                 capture=read_clipboard,
                 make_trigger=lambda chord, error: WindowsHotkey(chord, on_error=error),
                 development=False,
+                file_service=file_service,
+                action_history=ActionHistory(profile.with_name("actions.db")),
             )
 
 

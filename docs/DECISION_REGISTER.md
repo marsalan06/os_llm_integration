@@ -118,6 +118,77 @@ Why the decision was made.
 
 ## Registered Decisions
 
+## XP-ACT-001 — Approval and Execution for OS Actions
+
+- **Decision status:** Proposed
+- **Decision date:** 2026-12-08
+- **Category:** Action architecture, permissions, and auditing
+- **Approval evidence:** Project owner requested a roadmap realignment around approval, previews, action feedback, and auditing. The rollout details are proposed.
+- **Canonical source:** `docs/MASTER_BLUEPRINT.md` — “Safety & Permissions Model”
+- **Related plan:** `docs/MASTER_BLUEPRINT.md` §§9.3 and 9.5, and [Phase 2 Execution Plan](PHASE2_EXECUTION_PLAN.md)
+- **Affected areas:** Action validation, permission scoping, UI status, audit records, file operations, PowerShell, and Windows adapters
+- **Implementation status:** Partial
+- **Verification status:** Partial
+
+### Decision
+
+Start with one permissioned file read in Stage 2. The model can propose a
+supported action. The application validates it, previews the effective
+target, collects explicit approval, rechecks scope at execution time, and
+reports and audits the actual outcome. Start with **Allow once** and **Deny**.
+Evaluate revocable scoped read grants after single-use approval is verified.
+Reuse the flow for diff-approved writes, controlled commands, and deeper
+Windows actions. Mutating requests require individual confirmation.
+
+Add a read-only Activity view in Stage 2 for recent action outcomes. Propose
+local SQLite storage for structured metadata and a retention limit. Evaluate
+explicit, user-selected sharing of individual entries with the local model in
+Stage 3.
+
+Keep the Stage 2 file read bounded to one UTF-8 text file. Before extending
+it to large files, design separate file access and model context assembly,
+with scoped reads and revision-bound writes. The blueprint lists the open
+limits and recovery checks.
+
+The Phase 2 plan proposes rejecting redirected directory components during
+Windows traversal. The project owner requested testing the Orb integration on
+Mac before the native Windows run. The plan also specifies the shared Busy
+rule, late-result handling, and the first Activity retention, clear, and
+storage-failure behavior. Native Windows verification remains pending.
+
+### Rationale
+
+A small first action lets us verify permission checks, cancellation, and user
+feedback on the existing tray and panel workflow before adding side effects.
+
+### Alternatives considered
+
+- Broad standing grants — defer until narrow grants and revocation are proven.
+- A general agent loop with direct tool execution — outside the proposed
+  single-action workflow and lightweight desktop target.
+
+### Implementation commits
+
+- `432e7fc78d0113494c880eae1ad3521e99938f49` — bounded text reads,
+  single-use and session-folder approvals, and handle-based Windows traversal.
+- `74242708969c2c65956d87f946f97b56e7698728` — local SQLite Activity history,
+  retention, and the Activity view.
+- `8caf6edd8d221d2d5464c2f1d12d6bf5c2c62e5a` — desktop file approval, shared
+  request admission, folder revocation in Settings, and Activity integration.
+
+### Verification evidence
+
+- macOS: 292 automated tests passed. Ruff lint and formatting checks passed.
+- The project owner reported passing the Mac desktop test from Ollama startup
+  through clipboard processing, file approval, and Activity. Automated live
+  Tk checks also passed grant, reuse, revoke, and fresh approval.
+- Pending: six native Windows tests and the packaged Windows desktop flow.
+  Write, command, and deeper OS actions remain future scope.
+
+### Corrective, completion, or rollback commits
+
+- `None`
+
 ## XP-INPUT-001 — On-Demand Screenshot and Voice Inputs
 
 - **Decision status:** Proposed
@@ -221,7 +292,9 @@ agent actions, persistence, or broader automation.
   that tray mode leaves the clipboard and inference path idle.
 - Desktop closeout: 184 unit tests and Ruff lint/format passed. A live macOS
   run with synthetic input showed a local Ollama response and closed cleanly.
-- Pending: desktop clipboard/UI/Win32 behavior and interactive target-class Windows testing.
+- The project owner confirmed the Notepad clipboard-to-response flow in
+  Windows VDI with `Ctrl+Shift+K`. Remaining Windows checks and physical
+  target-class testing are tracked in [Windows Acceptance](WINDOWS_ACCEPTANCE.md).
 
 ### Corrective, completion, or rollback commits
 
@@ -291,7 +364,9 @@ replaceable boundaries, and supports the low-resource target.
   and PyInstaller spec syntax were checked locally.
 - Tray consistency: 185 unit tests and Ruff lint/format passed, including
   mocked Windows tray actions and startup shortcut recovery.
-- Pending: UI/Win32 integration, Windows build, and physical 8 GB acceptance.
+- Windows VDI: the project owner confirmed a response from copied Notepad
+  text using `Ctrl+Shift+K`. Packaged Windows build, remaining Win32/UI
+  checks, and physical 8 GB acceptance are pending.
 
 ### Corrective, completion, or rollback commits
 
@@ -354,8 +429,9 @@ evidence and must not be deferred until release.
   input, single-window layout, and tray Control/Quit with hidden startup.
 - Tray consistency: 185 unit tests passed on macOS. The Windows VDI checklist
   covers Control/Quit, hidden startup, focus, DPI, and shortcut recovery.
-- Pending: Windows CI/VM, interactive Windows, PyInstaller build, and
-  target-device evidence.
+- Windows VDI: the project owner confirmed the basic Notepad hotkey flow
+  using a Mac keyboard. Windows CI, PyInstaller build, the remaining
+  interactive checks, and physical target-device evidence are pending.
 
 ### Corrective, completion, or rollback commits
 

@@ -293,13 +293,20 @@ replace, physical Windows acceptance evidence.
 **Philosophy:** Deny by default. Explicit grant. Full audit.
 
 - **Phase 1:** No mutating actions at all (read-only text help).
-- **Later phases:**
-  - Permission levels (None / Ask / Allow for this project / Always allow specific action)
-  - Project / folder scoping
-  - Action log with timestamp, action type, target, result
-  - Clear visual confirmation for any write / command execution
+- **Later phases:** The model can propose a supported action. Application code
+  validates the action, resolves its effective target, and shows the user what
+  will happen. The application owns approval, execution, and auditing.
+- **Approval choices:** Start with **Allow once** and **Deny**. Propose
+  revocable **Allow for this folder/project** grants for specific read actions
+  once scope enforcement passes. A standing grant for a specific action may
+  be evaluated later. Keep explicit confirmation for each write, command, or
+  other mutation. Expired, cancelled, or changed requests require fresh approval.
+- **Execution and feedback:** Recheck the effective target and grant immediately
+  before acting. Show approval, running, and outcome states in the panel. Log
+  the timestamp, action, target, approval decision and actor or grant, and result.
 
-Every future PowerShell or file-write capability must pass through this gate.
+Every future PowerShell, file-write, or mutating Windows action goes through
+this gate. See [post-MVP design and acceptance](#93-post-mvp-design-and-acceptance).
 
 ---
 
@@ -334,7 +341,7 @@ Every future PowerShell or file-write capability must pass through this gate.
 ### Stage 1 – MVP (Current Focus)
 - Global hotkey + clipboard → local model → response near Orb
 - Basic system tray
-- Model load/unload management
+- Local-only Ollama endpoint, clear model/server errors, and model load/unload
 - No file writing, no system actions
 - Goal: Prove the core interaction loop feels good and stays light on resources
 
@@ -342,11 +349,14 @@ Every future PowerShell or file-write capability must pass through this gate.
 - Proper installer
 - Settings UI
 - Permission system foundation
-- Action log
+- In-panel approval, progress, and outcome with an action log
+- Read-only Activity view for recent action history in the existing window
 - Simple file read (with permission)
 
 ### Stage 3
 - Full text-file read/write with diff preview
+- Large-file context management and safe, bounded file operations
+- [Windows file type catalog and candidate rollout](PHASE3_WINDOWS_FILE_TYPES.md)
 - Vector DB + basic Knowledge Graph
 - Project detection heuristics
 - Idle-only indexing
@@ -359,7 +369,7 @@ Every future PowerShell or file-write capability must pass through this gate.
 ### Stage 5
 - Deep Windows integration polish
 - Reliability, performance, edge cases
-- Broader action set under the same safety model
+- Broader Windows API actions under the shared approval and audit flow
 
 ### 9.1 Proposed Post-MVP Inputs
 
@@ -430,6 +440,142 @@ foundation. The placement and runtime choices are proposed under
   or empty frames, microphone permissions, and noisy speech. On a physical
   8 GB PC, compare latency, peak RAM, and responsiveness against the clipboard
   baseline. Keep both features optional and off by default until they pass.
+
+### 9.2 Hermes Desktop Patterns to Evaluate
+
+[Hermes Agent](https://github.com/NousResearch/hermes-agent) publishes its
+source, including its desktop app, under the repository's
+[MIT license](https://github.com/NousResearch/hermes-agent/blob/main/LICENSE).
+If we reuse source code, check the license on the specific files and preserve
+the required copyright and license notices. The items below are design
+references for the existing hotkey and tray UI.
+
+Hermes Desktop uses Electron, TypeScript, and React. Its desktop UI talks
+to the Python agent in a separate process over JSON-RPC/WebSocket. The agent
+builds model context, executes registered tools, and feeds each result back
+to the model. It uses SQLite with FTS5 for session history. Ollama can serve
+the selected local model. The tool approval and progress patterns apply to
+our Python/Tk tray app without a desktop stack change.
+[Hermes Desktop source](https://github.com/NousResearch/hermes-agent/blob/main/apps/desktop/README.md) ·
+[Hermes architecture](https://hermes-agent.nousresearch.com/docs/developer-guide/architecture) ·
+[Ollama integration](https://docs.ollama.com/integrations/hermes-desktop)
+
+- **Stage 2, screenshot preview:** Hermes Desktop attaches a screenshot to a
+  draft for review. Use the same review step in our compact response panel:
+  pick one window, preview it, then explicitly run local analysis or cancel.
+  Voice input follows the editable transcript flow in §9.1. Both depend on
+  the one-model benchmark. [Hermes Desktop docs](https://github.com/NousResearch/hermes-agent/blob/main/apps/desktop/README.md)
+- **Stage 2, visible action status:** For the planned permissioned file read,
+  show the selected file and requested action before approval. Show running,
+  completed, or failed status in the same panel and record the outcome in the
+  action log. [Hermes tool execution](https://hermes-agent.nousresearch.com/docs/developer-guide/agent-loop)
+- **Stage 3, reusable workflows:** Evaluate user-managed presets for common
+  tasks alongside the planned project context and local memory. Keep saved
+  preferences editable and removable. [Hermes skills and memory](https://hermes-agent.nousresearch.com/docs/user-guide/features/overview)
+
+These ideas are post-MVP candidates. Evaluate them against the existing
+keyboard-first workflow and the resource budget on a physical 8 GB Windows PC.
+Keep one user-initiated action at a time. Keep multi-step agent loops, automatic
+skill creation, self-improving user profiles, messaging gateways, subagents,
+multiple terminal backends, heavyweight sandbox stacks, and always-on large
+contexts outside this roadmap. Command isolation needs its own Phase 4 review.
+
+### 9.3 Post-MVP Design and Acceptance
+
+Stage 2 development starts with one permissioned file read while the
+[Phase 1 closeout checks](PHASE1_EXECUTION_PLAN.md#15-exit-criteria--ready-for-stage-2)
+continue on the Phase 1 build. The first slice validates the approval and
+action log design before Stage 3 writes or Stage 4 commands use it. The
+Windows build, VDI checks, and 8 GB benchmark remain Phase 1 sign-off criteria.
+The [Phase 2 execution plan](PHASE2_EXECUTION_PLAN.md#1-first-slice--one-approved-text-file-read)
+specifies the backend files, approval and read logic, and unit acceptance for
+the first slice. Develop and test the Orb in macOS development mode while the
+native Windows checks are pending. The plan also defines shared request admission,
+cancellation and timeout behavior, and proposed Activity retention and clear
+controls.
+
+The proposed flow is **suggest → preview → approve → recheck → execute →
+report**. The model can suggest a typed request for one supported action.
+The application validates it against the supported actions, shows the exact
+target or command, and binds approval to that request. The app reports
+execution status from the actual tool result, such as `File read` or `Command
+finished with exit code 0`. Denial, approval expiry, failure, and cancellation
+have distinct outcomes. If a command is stopped after it begins, the outcome
+shows that it started and may have already changed the system.
+
+| Stage | Design to settle | Acceptance checks |
+|---|---|---|
+| 2 — permissioned file read | Start with one user-selected file and **Allow once / Deny**. Show the resolved path before approval. Set separate approval and execution timeouts. Show **Waiting for approval**, **Reading**, and the actual outcome. Record timestamp, action, target, who approved or which grant applied, and outcome. Add revocable folder/project read grants after scope checks pass. | Read an approved file once. Verify denial, approval expiry, cancellation before execution, a changed target, and out-of-scope requests cause zero file reads. For saved read grants, test revocation and scope rechecks. Verify audit results omit file contents and raw model prompts. |
+| 2 — Activity history | After the first file read works, add a read-only **Activity** view in the existing window. Show recent actions with time, target, approval decision, and outcome. Propose a local `actions.db` using Python `sqlite3` under `%LOCALAPPDATA%/OSLayerAI/`, separate from diagnostic logs. Set a retention limit before release. Keep file contents, clipboard data, prompts, and model replies out of the history. | Verify recent entries appear newest first and survive restart. Cover success, denial, timeout, and cancellation. Verify opening Activity causes zero model calls and that expired entries are removed from the view and storage. |
+| 2 — Windows installer | Define the install and update flow with separately installed Ollama. Show how to recover when Ollama or the selected model is missing. Specify what settings survive upgrades and what uninstall removes. | Test clean install with and without prerequisites, upgrade with existing settings, and uninstall. Verify the compact desktop flow from the installed build. |
+| 3 — edits and recovery | Show a diff or before/after preview and provide Cancel. Bind explicit write confirmation to that exact diff and file revision. Define restore after a failed or unwanted write. | Exercise approval, cancellation, stale preview, interrupted write, and restore. Verify cancelled and stale edits leave the file intact. |
+| 3 — memory and presets | Define what can be saved, what the user can edit or delete, and how saved data is removed from search. Set CPU, RAM, and storage budgets for idle indexing. Evaluate reusable presets for common tasks. | Edit and remove a saved item, then verify search reflects the change. Measure indexing on the 8 GB target and verify it yields when the user invokes the hotkey. |
+| 4 — PowerShell and internet tools | Define allowed commands and an execution boundary. Preview the exact command and working directory. Require explicit confirmation, a timeout, and cancellation. Record the real exit status where available. Give optional internet tools a separate grant. | Verify denied, expired, and altered requests do not execute. Check working-directory scope, timeouts, cancellation, and audit outcomes. Confirm internet tools require their own grant. |
+| 5 — Windows API actions | Define each supported action and its target. Show the effect before approval. Use the same execution-time checks, status, and audit record. | Test a permitted action, denial and cancellation before execution, and an API failure. Verify the actual result is reflected in the panel and log. |
+
+For Stage 3, evaluate **Use as context** for Activity. The user selects and
+previews specific entries. After confirmation, send only the reviewed fields
+to the local model for that request. Treat the entries as data.
+
+Screenshot and voice remain the research track in §9.1. Benchmark one local
+text/image/audio model on the physical 8 GB target before choosing a runtime
+or considering separate OCR or speech-to-text tools.
+
+### 9.4 TODO — Windows Startup and Ollama Readiness
+
+Evaluate this as part of Stage 2 installer and Settings work after Phase 1
+acceptance. Keep one desktop experience with two processes. OS-Layer AI owns
+the Windows tray, global hotkey, clipboard, response panel, and future action
+approvals. The separately installed Ollama process serves local inference over
+loopback and handles model loading and unloading.
+
+- Offer an opt-in **Start at sign-in** setting. Start hidden in the Windows
+  tray, with the global shortcut ready and no PowerShell window required.
+- Check whether local Ollama is reachable and the selected model is available.
+  Give a specific next step in the existing panel when Ollama is missing or
+  stopped, or the model is missing. Let the user retry after setup.
+- Verify that sign-in starts one tray instance, that the shortcut works from
+  another app, and that readiness can recover without restarting OS-Layer AI.
+  Leave bundling Ollama or model files as a separate decision.
+
+### 9.5 Large-File Context and Read/Write Architecture
+
+**Stage 2 baseline.** Read one approved UTF-8 `.txt` file per request, with an
+initial 8 KiB (8,192-byte) limit. Use a bounded read to detect an oversized
+file and return a clear error. Keep file access, permission checks, and future
+model context assembly separate so the same approval flow can support larger
+files later.
+
+**Stage 3 design work.** Establish the architecture before lifting the
+single-file limit or enabling general file writes:
+
+- **Read in chunks.** Validate the approved file before reading it on a
+  background worker. Bound memory, bytes scanned, and time. Support progress,
+  cancellation, and handle cleanup. Keep track of source lines or ranges and
+  handle UTF-8 characters that span chunk boundaries.
+- **Build model context from approved content.** For a focused question,
+  select relevant passages and keep their source locations. For a full
+  summary, evaluate per-chunk summaries followed by a combined summary.
+  Budget tokens for input and output, cap total model work, and tell the user
+  when only part of a file was processed. Check scope before reusing any
+  cached passages or index results.
+- **Write from a reviewed diff.** Bind approval to the exact target, file
+  revision, and proposed change. Revalidate before writing. Evaluate staging
+  the edit and safely replacing the file on Windows. Define recovery from
+  interrupted writes and preserve the original when an edit is cancelled or
+  rejected. Show a fresh preview when the file changes after approval.
+- **Verify on the 8 GB target.** Test large files, UTF-8 split points, token
+  limits, cancellation, concurrent edits, interrupted writes, and restore.
+  Measure peak RAM and UI responsiveness. Keep file content out of diagnostic
+  logs and the action history.
+
+Chunk sizes, token budgets, and the Windows write and recovery mechanism are
+design choices to validate. Stage 4 can extend the same approval and context
+rules to multiple files with a shared request budget.
+
+Use the [Phase 3 Windows file type catalog](PHASE3_WINDOWS_FILE_TYPES.md#phase-3-rollout)
+to choose the first text formats and evaluate read-only extraction for common
+documents. Enable file formats per operation after their acceptance checks.
 
 ---
 

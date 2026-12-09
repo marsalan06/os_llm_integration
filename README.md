@@ -67,6 +67,21 @@ On Windows, closing the response hides the window and keeps the tray running.
 See the [Windows acceptance record](docs/WINDOWS_ACCEPTANCE.md) for the build
 command and remaining native checks.
 
+## Run the packaged app on Windows
+
+1. Install [Ollama for Windows](https://docs.ollama.com/windows) and open Ollama
+   from the Start menu. Run `ollama ls` to check the installed models. For a
+   first smoke test, run `ollama pull qwen2.5:1.5b` if the model is missing.
+2. Extract the Windows build and keep the entire `OSLayerAI` folder together.
+   Open `OSLayerAI.exe`. The packaged app includes Python and starts in the
+   system tray.
+3. Right-click the tray icon, choose **Control → Settings**, select the
+   installed model, and save. Copy text in Notepad and press the configured
+   shortcut. The default is `Ctrl+Alt+Space`.
+
+`qwen2.5:1.5b` is the smoke-test model. The recommended model is pending the
+physical 8 GB Windows benchmark. Copy text explicitly before invoking the app.
+
 ## Project References
 
 - `docs/MASTER_BLUEPRINT.md`

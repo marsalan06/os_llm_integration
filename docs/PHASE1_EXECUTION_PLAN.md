@@ -410,11 +410,14 @@ The platform-neutral CLI and standalone tray slices are implemented:
   local-only model verification, recovery from individual render failures,
   retained model identity after failed unload, and safe settings recovery.
   See §11.3 for the acceptance criteria.
-- Verified on macOS: 184 unit tests and Ruff lint/format, live local generation
+- Verified on macOS: 185 unit tests and Ruff lint/format, live local generation
   with synthetic input, single-window Settings and response layout, and
   hidden startup with Control and Quit from the native menu bar.
-- Pending: a Windows CI run and build, interactive Windows verification,
-  and model and resource acceptance on a physical 8 GB machine.
+- The project owner passed the Notepad clipboard-to-response smoke test in
+  Windows VDI with the saved `Ctrl+Shift+K` shortcut.
+- Pending: Windows CI and the packaged `.exe` smoke test, the remaining
+  interactive checks, and model and resource acceptance on a physical 8 GB
+  machine. Record results in [Windows Acceptance](WINDOWS_ACCEPTANCE.md).
 
 Full implementation commit hashes and decision mappings are maintained in
 `docs/DECISION_REGISTER.md`.
@@ -701,11 +704,21 @@ hotkey/tray slice rather than being deferred to release.
 
 ## 15. Exit Criteria → Ready for Stage 2
 
-We move to Stage 2 only when:
+Phase 1 closes when:
 - Core hotkey → response loop is stable and pleasant
 - Resource behaviour on 8 GB machines is acceptable
 - Code structure is clean enough to add permissions and file actions without major rewrite
 - We have real usage feedback on the interaction model
+
+Run the remaining [Windows acceptance checks](WINDOWS_ACCEPTANCE.md) in
+parallel with early Stage 2 development. Record the Phase 1 build revision and
+results, and publish the recommended model and known limitations before
+sign-off. Keep Phase 1 acceptance open until its checks pass.
+
+The first [Stage 2 development slice](PHASE2_EXECUTION_PLAN.md#1-first-slice--one-approved-text-file-read)
+is the backend for one permissioned file read. Test approval, denial, expiry,
+and cancellation with fakes while the packaged Windows build is being
+verified separately. The Orb and action log follow in later Stage 2 slices.
 
 ---
 

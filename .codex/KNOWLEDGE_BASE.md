@@ -71,10 +71,12 @@ The CLI, standalone tray, and desktop implementation include:
 - Review fixes covered by unit tests: local-only GGUF eligibility and routing,
   per-event UI error isolation, uncertain model status after failed unload,
   and desktop settings fallback with backup on explicit Save.
-- macOS verification includes 184 unit tests, a live Tk/Ollama smoke test
+- macOS verification includes 185 unit tests, a live Tk/Ollama smoke test
   with synthetic input, and native menu-bar Control/Quit checks.
-- Windows CI workflow and onedir build spec. Windows build/CI execution,
-  interactive verification, and physical 8 GB acceptance are pending.
+- The project owner passed the Notepad clipboard-to-response smoke test in
+  Windows VDI with `Ctrl+Shift+K` from a Mac keyboard. Windows CI, packaged
+  `.exe` smoke testing, remaining interactive checks, and physical 8 GB
+  acceptance are pending.
 
 ### Current Source Layout
 
@@ -301,8 +303,10 @@ low-memory acceptance testing.
 ## Roadmap Boundaries
 
 - **Stage 1:** read-only text helper and interaction kernel.
-- **Stage 2:** installer, settings polish, permission-system foundation, action
-  log, and permissioned simple file reading.
+- **Stage 2:** installer, settings polish, and one permissioned file read to
+  prove the approval gate, progress feedback, and action log. Start this
+  slice in parallel with Phase 1 Windows acceptance. The packaged build,
+  remaining VDI checks, and physical 8 GB tests still gate Phase 1 sign-off.
 - **Stage 3:** text-file read/write with diff preview, vector memory, basic
   knowledge graph, project detection, and idle-only indexing.
 - **Stage 4:** coding-oriented multi-file awareness, controlled PowerShell, and
@@ -315,6 +319,44 @@ voice shortcut. Research TODO: benchmark one on-device multimodal model for
 text, images, and audio on a real 8 GB Windows PC. Separate OCR and speech
 engines are optional fallbacks only if measurements justify them. Recommended
 for Stage 2 after Phase 1 acceptance and permission groundwork.
+
+Proposed action workflow (`XP-ACT-001`): the model suggests one supported
+action. Application code validates and previews it, gets approval, rechecks
+scope, executes, and reports and audits the real result. Start with **Allow
+once / Deny**. Evaluate revocable folder/project grants for reads after scope
+checks pass. Keep explicit confirmation for mutations. Apply the same flow
+to diff-reviewed edits in Stage 3, bounded PowerShell in Stage 4, and Windows
+API actions in Stage 5. The blueprint records the acceptance checks and keeps
+the existing compact tray UI and local Ollama model lifecycle as the baseline.
+
+The [Phase 2 execution plan](../docs/PHASE2_EXECUTION_PLAN.md) defines the first
+backend slice. It covers single-use approval, a verified Windows handle, an
+8 KiB UTF-8 read, and unit acceptance. Mac development mode exercises the
+Orb file-read flow while native Windows checks are pending. The UI shares one Busy
+rule across file and clipboard requests, discards late file text, and allows
+retry after the file worker releases its handles.
+
+Stage 2 Activity history shows recent action metadata in the existing window.
+Local SQLite (`actions.db`) is separate from diagnostic logs. Initial
+retention is 30 days and at most 1,000 entries. Confirm
+before clearing history and report a storage failure alongside the actual
+action result. Evaluate user-selected Activity entries as local model context
+in Stage 3.
+
+Large-file architecture is a Stage 3 design task after the bounded Stage 2
+single-file read. Stream approved content, budget the passages or summaries
+sent to the model, and require revision-bound diff approval and recovery for
+writes. Test memory and responsiveness on an 8 GB Windows PC. Stage 4 extends
+the same rules to multi-file requests. See Master Blueprint §9.5.
+
+The [Phase 3 Windows file type catalog](../docs/PHASE3_WINDOWS_FILE_TYPES.md)
+lists candidate support and deferred families. Start with approved text
+formats, then evaluate read-only extraction for PDF and modern Office files.
+
+Stage 2 TODO: offer opt-in Windows sign-in startup and guide users through
+missing or stopped Ollama and missing models in the existing panel. Keep
+OS-Layer AI as the tray app and Ollama as a separate local inference process.
+Bundling remains a separate decision. See Master Blueprint §9.4.
 
 No later-stage feature should weaken the deny-by-default, explicit-consent,
 fully-audited action model.

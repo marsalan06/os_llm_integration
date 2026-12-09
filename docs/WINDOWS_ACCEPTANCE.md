@@ -1,18 +1,27 @@
 # Phase 1 Windows Acceptance
 
-Status: pending interactive Windows verification and physical 8 GB testing.
+Status: partial. The project owner confirmed the basic hotkey flow in a
+Windows VDI. Packaged build, remaining interactive checks, and physical
+8 GB testing are pending.
+
+Run these checks in parallel with the first Stage 2 development slice. Build
+and test a recorded Phase 1 revision so the results apply to the Phase 1 app.
 
 ## Build and startup
 
-On Windows, install Python 3.11+, create a virtual environment with the project
-and its dev extras, and install PyInstaller as build tooling. Ollama and an
-installed local text model are separate prerequisites.
+Run these commands in Windows PowerShell from the repo root. Python 3.12
+matches the Windows CI build. See the [packaged app setup](../README.md#run-the-packaged-app-on-windows)
+for the Ollama and model prerequisites.
 
 ```powershell
-python -m pytest
-python -m PyInstaller --noconfirm packaging/oslayer.spec
-.\dist\OSLayerAI\OSLayerAI.exe
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -e ".[dev]" "pyinstaller>=6,<7"
+.\.venv\Scripts\python.exe -m pytest
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm packaging/oslayer.spec
 ```
+
+After the build passes, quit any source-mode instance from the tray. Launch
+the packaged build with `Start-Process .\dist\OSLayerAI\OSLayerAI.exe`.
 
 Keep the entire onedir folder together. In the signed-in Windows VDI, check
 the desktop flow against macOS development mode:
@@ -40,10 +49,16 @@ clipboard error cases, copy, settings persistence, and shutdown during generatio
 
 | Evidence | Result |
 | --- | --- |
+| Interactive VDI, Notepad smoke test | Pass. The project owner saved `ctrl+shift+k`, copied text in Notepad, and triggered a response from a Mac keyboard connected to the VDI. |
 | Windows CI and onedir artifact | Pending |
-| Interactive Windows 10/11, standard account | Pending |
+| Full interactive Windows 10/11 checklist, standard account | Pending |
 | Physical 8 GB Windows device | Pending |
 | Model recommendation and accepted budgets | Pending |
+
+Record the Windows version, app revision, model tag, and account type with
+the next run. Repeat the hotkey flow from the packaged `.exe` and in a second
+host application. Run the tray checklist above and cover empty clipboard,
+response Copy/Close, settings persistence, and Quit during generation.
 
 On the 8 GB target, record hardware, Ollama/model versions, model tags,
 representative inputs and answer quality, cold/warm latency, idle/peak CPU and

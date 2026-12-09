@@ -127,7 +127,7 @@ Why the decision was made.
 - **Canonical source:** `docs/MASTER_BLUEPRINT.md` — Stage 2 roadmap
 - **Related plan:** [Phase 2 Amber Glass desktop theme](PHASE2_EXECUTION_PLAN.md#7-amber-glass-desktop-theme)
 - **Affected areas:** Tk/TTK styles, window layout, Orb, Response, Read file, Activity, Settings, and runtime asset packaging
-- **Implementation status:** Pending
+- **Implementation status:** Implemented
 - **Verification status:** Partial
 
 ### Decision
@@ -152,15 +152,15 @@ while keeping the desktop dependency and resource footprint small.
 
 ### Implementation commits
 
-- `Pending`
+- `5b4b6b3d0192d8dab571412af416e56612dfc740` — shared Tk/TTK theme, Orb and runtime asset, four desktop views, design references, and regression tests.
 
 ### Verification evidence
 
-- The working tree has the theme and Orb. The automated suite and a live Mac
-  Tk check covered the four views, minimum and wide layouts, response
-  selection and Copy, folder approval and revocation, and clearing Activity.
-  The Windows VDI display scales, packaged build, and 8 GB resource check
-  remain open.
+- `.venv/bin/python -m pytest -q --tb=short` passed 303 tests and skipped six
+  native Windows tests. Ruff passed. The live Mac Tk check covered the four
+  views, minimum and wide layouts, response selection and Copy, folder
+  approval and revocation, and clearing Activity. The Windows VDI display
+  scales, packaged build, and 8 GB resource check remain open.
 
 ### Corrective, completion, or rollback commits
 
